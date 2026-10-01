@@ -186,3 +186,27 @@ history. Nothing in M7 watches the logger.
 
 *Reverses if:* nothing. This is the direct application of the project's first rule — when
 in doubt, favour keeping the logger running.
+
+### 16. Dependabot's sign-off is exempt from the commit-history rule
+The kit's commit-history rule rejects every `Signed-off-by` line. GitHub adds
+`Signed-off-by: dependabot[bot] <support@github.com>` to every Dependabot commit, and
+`dependabot.yml` has no setting to drop it, so every dependency PR failed `verify`
+(first seen on PR 13). Rewriting each bot commit by hand is the kind of chore that ends with
+security updates left unmerged, which is worse for the logger than a trailer.
+
+The exemption is narrow: that exact line, in a commit whose author email is Dependabot's
+noreply address. Any other trailer or signature in a Dependabot commit still fails, and
+human commits are unaffected. Author email is not authenticated, which is acceptable
+because the rule is history hygiene, not access control. `scripts/commit_hygiene.py` and
+`policies/contribution.md` are therefore target-owned (`skipped` in
+`adapters/KIT_NOTICE.md`), and a kit upgrade leaves them alone.
+
+*Reverses if:* Dependabot allows the sign-off to be disabled, or the kit gains its own
+bot exemption — then return both files to the kit's copies.
+
+*Reversed 2026-10-08:* the kit gained its own bot exemption in version 14 (`bot_authors` in
+`adapters/project-spec.yaml`). With the upgrade to kit version 17 both files returned to the
+kit's copies and Dependabot's author email is listed under `bot_authors`; the behaviour is the
+same, now digest-checked by the kit. The project's own test of the exemption
+(`scripts/test_commit_hygiene_bots.py`) was removed in 2026-12: it targeted the retired
+project copy, no longer ran, and the kit's `scripts/test_commit_hygiene.py` covers `bot_authors`.
