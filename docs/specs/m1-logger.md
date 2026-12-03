@@ -1,5 +1,8 @@
 # M1 — Logger spec
 
+*Status: implemented and deployed (September 2026). Kept as the build record; for the
+current state see `README.md` and the code under `src/chargewatch/logger/`.*
+
 Decisions taken 2026-09-22. Implements the M1 definition of done in `docs/roadmap.md`
 and decision #15. The builder implements exactly this; anything not written here is out
 of scope. Read `CLAUDE.md` first — its hard rules bind every line below.
