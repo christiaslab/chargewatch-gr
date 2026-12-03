@@ -9,10 +9,13 @@ from GCS, the lake or Postgres.
 
 ## What it shows
 
-- A horizontal bar chart of the stale share per operator, highest first.
-- A table per operator: charge points, stale count, stale share, and the count of
-  charge points whose `last_updated` is missing or unparseable ("unknown").
-- The national stale share and the time the snapshot was fetched (UTC).
+- The national stale share as the headline figure, with its denominator and snapshot time.
+- Ranked horizontal bars of the stale share per operator, with a reference line at the
+  national share. Operators with fewer than 20 charge points are left out of the chart,
+  because a handful of chargers makes their share swing; they stay in the table.
+- A table of every operator, largest network first: stale share, charge points, stale
+  count, and the count whose `last_updated` is missing or unparseable ("unknown").
+- Light and dark colour tokens follow the viewer's theme; text never uses the bar colour.
 
 A charge point is an EVSE at a location. The project's data rules apply: locations with
 `publish == false` are dropped, the grain is `(location_id, evse_uid)` (the same uid at

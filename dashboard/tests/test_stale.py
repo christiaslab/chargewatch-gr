@@ -13,8 +13,10 @@ import pytest
 from stale import (
     ChargePoint,
     SnapshotError,
+    StaleSummary,
     national_stale_share,
     parse_snapshot,
+    split_by_size,
     stale_share_by_operator,
 )
 
@@ -175,3 +177,15 @@ def test_not_a_zip_raises_snapshot_error():
 def test_missing_locations_raises_snapshot_error():
     with pytest.raises(SnapshotError):
         parse_snapshot(make_zip({"status": "error"}))
+
+
+def test_split_by_size_keeps_order_and_moves_small_or_unknown_operators():
+    big = StaleSummary("NRG", charge_points=30, stale=15, unknown=0)
+    edge = StaleSummary("PPC", charge_points=20, stale=1, unknown=0)
+    small = StaleSummary("TOT", charge_points=3, stale=3, unknown=0)
+    unknown_only = StaleSummary("XYZ", charge_points=25, stale=0, unknown=25)
+
+    charted, rest = split_by_size([small, big, unknown_only, edge], min_points=20)
+
+    assert [s.operator for s in charted] == ["NRG", "PPC"]
+    assert [s.operator for s in rest] == ["TOT", "XYZ"]

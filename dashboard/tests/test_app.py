@@ -70,6 +70,7 @@ def test_renders_table_and_national_share(monkeypatch):
     assert table.loc["NRG", "Charge points"] == 4
     assert table.loc["PPC", "Charge points"] == 5
     assert table.loc["PPC", "Unknown"] == 2
-    metrics = {m.label: m.value for m in app.metric}
-    assert metrics["Charge points"] == "9"
-    assert metrics["National stale share"].endswith("%")
+    hero = next(m.value for m in app.markdown if "National stale share" in m.value)
+    assert "9 charge points" in hero
+    # Both synthetic operators are below the chart's size floor: a note replaces the chart.
+    assert len(app.info) == 1

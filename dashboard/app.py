@@ -12,11 +12,14 @@ from datetime import UTC, datetime
 import streamlit as st
 from stale import (
     DEFAULT_THRESHOLD,
+    MIN_CHARTED_POINTS,
     SnapshotError,
     national_stale_share,
     parse_snapshot,
+    split_by_size,
     stale_share_by_operator,
 )
+from view import DATA_NOTES_URL, REPO_URL, TOKENS, chart_spec, hero, table_rows
 
 FEED_URL = (
     "https://electrokinisi.yme.gov.gr/public/static_files/GR.IDRO.dynamic.data.latest.json.zip"
@@ -34,15 +37,22 @@ def fetch_snapshot(url: str = FEED_URL) -> tuple[bytes, datetime]:
     return payload, datetime.now(UTC)
 
 
-def _percent(share: float | None) -> str:
-    return "n/a" if share is None else f"{share:.1%}"
+def theme_tokens() -> dict[str, str]:
+    """The viewer's light or dark token set; light until the browser reports its theme."""
+    theme = getattr(st.context, "theme", None)
+    mode = getattr(theme, "type", None)
+    return TOKENS["dark" if mode == "dark" else "light"]
 
 
-st.set_page_config(page_title="ChargeWatch GR: stale status", layout="wide")
-st.title("Stale charge-point status by operator")
-st.write(
-    "Share of charge points per operator whose reported status is older than one day, "
-    "from the latest snapshot of the national dynamic feed."
+st.set_page_config(page_title="ChargeWatch GR: stale status", layout="centered")
+tokens = theme_tokens()
+
+st.title("How stale is Greece's live charging data?")
+st.markdown(
+    "The national registry publishes the status of every public charge point every ten "
+    "minutes. This page measures how old those statuses really are, per operator, from the "
+    "current snapshot. A status older than a day cannot tell a driver whether a charger "
+    "is free right now."
 )
 
 try:
@@ -62,70 +72,61 @@ except SnapshotError as exc:
 
 summaries = stale_share_by_operator(records, fetched_at, DEFAULT_THRESHOLD)
 national = national_stale_share(records, fetched_at, DEFAULT_THRESHOLD)
+charted, small = split_by_size(summaries, MIN_CHARTED_POINTS)
 
-left, middle, right = st.columns(3)
-left.metric("National stale share", _percent(national.share))
-middle.metric("Charge points", f"{national.charge_points:,}")
-right.metric("Snapshot fetched (UTC)", fetched_at.strftime("%Y-%m-%d %H:%M"))
-if national.unknown:
+st.markdown(hero(national, len(summaries), fetched_at, tokens), unsafe_allow_html=True)
+
+st.subheader("Stale share by operator")
+if charted and national.share is not None:
+    st.vega_lite_chart(chart_spec(charted, national.share, tokens), theme=None, width="stretch")
     st.caption(
-        f"{national.unknown:,} charge points have no readable last-updated time and are "
-        "left out of the shares."
+        f"Operators with at least {MIN_CHARTED_POINTS} charge points, by OCPI party ID. "
+        "The vertical line is the national share."
+        + (
+            f" {len(small)} smaller operators are listed in the table only: with a handful "
+            "of chargers, one stale record swings their share."
+            if small
+            else ""
+        )
     )
+else:
+    st.info("No operator has enough charge points with a readable timestamp to chart.")
 
-rows = [
-    {
-        "Operator": s.operator,
-        "Charge points": s.charge_points,
-        "Stale": s.stale,
-        "Stale share": None if s.share is None else round(s.share * 100, 1),
-        "Unknown": s.unknown,
-    }
-    for s in summaries
-]
-chart_rows = [row for row in rows if row["Stale share"] is not None]
-
-if chart_rows:
-    st.vega_lite_chart(
-        {
-            "data": {"values": chart_rows},
-            "mark": {"type": "bar"},
-            "height": {"step": 22},
-            "encoding": {
-                "y": {
-                    "field": "Operator",
-                    "type": "nominal",
-                    "sort": "-x",
-                    "title": None,
-                },
-                "x": {
-                    "field": "Stale share",
-                    "type": "quantitative",
-                    "title": "Stale share (%)",
-                    "scale": {"domain": [0, 100]},
-                },
-                "tooltip": [
-                    {"field": "Operator", "type": "nominal"},
-                    {"field": "Stale share", "type": "quantitative", "title": "Stale share (%)"},
-                    {"field": "Stale", "type": "quantitative"},
-                    {"field": "Charge points", "type": "quantitative"},
-                ],
-            },
-        },
-        width="stretch",
-    )
-
+st.subheader("All operators")
 st.dataframe(
-    rows,
+    table_rows(summaries),
     hide_index=True,
     width="stretch",
     column_config={
-        "Stale share": st.column_config.NumberColumn("Stale share (%)", format="%.1f"),
+        "Operator": st.column_config.TextColumn(pinned=True),
+        "Stale share": st.column_config.ProgressColumn(
+            "Stale share",
+            format="%.0f%%",
+            min_value=0,
+            max_value=100,
+            color=tokens["bar"],
+        ),
+        "Charge points": st.column_config.NumberColumn("Points", format="%d"),
     },
 )
+st.caption("Largest networks first. Sort by any column by tapping its header.")
+
+with st.expander("How this is measured"):
+    st.markdown(
+        f"""
+- **Charge point:** one EVSE at one location, keyed on `(location_id, evse_uid)`. The same
+  uid at two locations counts twice, because the registry lists both.
+- **Stale:** the EVSE's `last_updated` is more than 24 hours before the snapshot was fetched.
+- **Unknown:** `last_updated` is missing or unreadable. These are counted but left out of
+  the share. {national.unknown:,} charge points are unknown in this snapshot.
+- Locations marked `publish: false` are excluded.
+- Freshness is what each operator reports. Some operators stamp every record with the time
+  they pushed the file, so a low share does not prove a live feed
+  ([data notes]({DATA_NOTES_URL}), findings 1 and 2).
+"""
+    )
 
 st.caption(
-    "Source: Greek national access point dynamic feed (electrokinisi.yme.gov.gr), fetched live "
-    "at view time and cached for ten minutes; nothing is stored. Freshness is the last-updated "
-    "time each operator reports, which some operators stamp in bulk."
+    "Source: Μ.Υ.Φ.Α.Η. national registry, dynamic feed, fetched live at view time and cached "
+    f"for ten minutes; nothing is stored. Part of [ChargeWatch GR]({REPO_URL})."
 )

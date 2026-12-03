@@ -15,6 +15,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 DEFAULT_THRESHOLD = timedelta(days=1)
+# Below this many charge points an operator's share swings on a handful of chargers, so it
+# is listed in the table but kept out of the ranked chart.
+MIN_CHARTED_POINTS = 20
 UNKNOWN_OPERATOR = "(none)"
 
 
@@ -165,3 +168,16 @@ def national_stale_share(
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
     return _summarise("All operators", records, now, threshold)
+
+
+def split_by_size(
+    summaries: Iterable[StaleSummary], min_points: int = MIN_CHARTED_POINTS
+) -> tuple[list[StaleSummary], list[StaleSummary]]:
+    """(charted, small): operators with at least ``min_points`` charge points and a known
+    share, in the given order; everything else goes to ``small``."""
+    charted: list[StaleSummary] = []
+    small: list[StaleSummary] = []
+    for summary in summaries:
+        fits = summary.charge_points >= min_points and summary.share is not None
+        (charted if fits else small).append(summary)
+    return charted, small
