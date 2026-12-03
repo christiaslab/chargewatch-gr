@@ -33,6 +33,8 @@ The tests use an in-memory synthetic snapshot and never touch the network.
 
 ### Hosting
 
+Live at <https://chargewatch-gr.streamlit.app> (Streamlit Community Cloud, redeployed on every push to `main`).
+
 On Streamlit Community Cloud, point a new app at this repository, branch `main`, main
 file `dashboard/app.py`. It installs from `dashboard/requirements.txt`, which mirrors the
 runtime dependency in `pyproject.toml`.
