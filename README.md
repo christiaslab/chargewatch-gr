@@ -18,6 +18,9 @@ national network reports a status more than a day old**, and some operators stam
 record with the same timestamp. Measured findings are in
 [`docs/data-notes.md`](docs/data-notes.md).
 
+**Live view:** [chargewatch-gr.streamlit.app](https://chargewatch-gr.streamlit.app) recomputes that share per
+operator from the current snapshot (source in [`dashboard/`](dashboard/)).
+
 ## What runs today
 
 **Milestone 1, the logger, is in production on Google Cloud** (`europe-west1`):
@@ -93,7 +96,7 @@ order of work and the M1 definition of done are in [`docs/roadmap.md`](docs/road
 | `scripts/setup-gcp.sh` | One-off GCP setup: bucket, service accounts, alert policy |
 | `scripts/deploy.sh` | Builds and deploys the service and its Scheduler jobs (idempotent) |
 | `scripts/monitoring/` | The dead-man alert policy |
-| `dashboard/` | Optional Streamlit view of stale status per operator, from the live feed |
+| `dashboard/` | Streamlit view of stale status per operator, from the live feed ([live](https://chargewatch-gr.streamlit.app)) |
 | `docs/` | Decisions, roadmap, data findings, the M1 build spec |
 | `models.yaml` | Pinned model versions for the planned agents |
 | `adapters/`, `policies/`, `contracts/`, `tasks/`, `.claude/` | The development guardrail kit (below) |
