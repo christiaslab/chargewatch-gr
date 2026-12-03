@@ -93,6 +93,7 @@ order of work and the M1 definition of done are in [`docs/roadmap.md`](docs/road
 | `scripts/setup-gcp.sh` | One-off GCP setup: bucket, service accounts, alert policy |
 | `scripts/deploy.sh` | Builds and deploys the service and its Scheduler jobs (idempotent) |
 | `scripts/monitoring/` | The dead-man alert policy |
+| `dashboard/` | Optional Streamlit view of stale status per operator, from the live feed |
 | `docs/` | Decisions, roadmap, data findings, the M1 build spec |
 | `models.yaml` | Pinned model versions for the planned agents |
 | `adapters/`, `policies/`, `contracts/`, `tasks/`, `.claude/` | The development guardrail kit (below) |
