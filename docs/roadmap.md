@@ -1,29 +1,29 @@
 # Roadmap
 
-Milestones, not weeks. Only M1 carries a date, because only M1 is perishable: the
+Milestones, not weeks. Only M1 is time-critical, because only M1 is perishable: the
 dynamic feed keeps no history, so every day the logger is not running is data that will
 never exist. Everything after M1 can pause and resume with zero data loss. Solo
 developer at ~5-8 hours/week — the *order* is the plan; the calendar is not.
 
-*Updated 2026-09-21 (CareerOS update). Supersedes the 10-week plan of 2026-09-19/20.
-Decisions #13-15 in `docs/decisions.md` record why the order changed.*
+*Order revised 2026-09-21, superseding the original 10-week plan; decisions #13-15 in
+`docs/decisions.md` record why. Status updated 2026-12-03.*
 
 ## Order
 
-| # | Milestone | Deliverable |
-|---|---|---|
-| **M1** | **Ingestion + alerting** | Cloud Run + Scheduler every 10 min, raw → GCS, dead-man's switch. **The only dated item — target date lives in CareerOS.** Definition of done below. |
-| — | Operator data-quality scorecard | First public artifact. Computable from a *single* snapshot, no history needed. |
-| M2 | Bronze / DuckLake | Daily Parquet batching from raw into DuckLake. |
-| M3 | Contracts | Pydantic schemas for both feeds. Validation runs here, downstream of raw — a schema change breaks M3, never M1. |
-| — | Transitions (SCD-2) + gold marts | Polars diff → transitions; SQLMesh silver → gold: uptime by EVSE / operator / region, AC-DC normalised. The technical highlight. |
-| — | Manual report | First report, written by hand. First LinkedIn post. |
-| M4 | Semantic layer | Metric and dimension definitions in the repo, over gold Postgres. Decision #13. |
-| M5 | NL→SQL agent + evals | Agent targets metrics, not tables. Golden set of 50 written against metrics; CI regression. |
-| M6 | MCP server | Exposes the semantic layer to any agent. Decision #14. |
-| — | Report agent | Automates the manual report. |
-| M7 | Langfuse / agent cost | Tracing and cost per agent run. Ingestion observability is *not* here — it is in M1. Decision #15. |
-| — | Launch | Public dashboard, README with architecture, eval-accuracy chart, launch post. |
+| # | Milestone | Deliverable | Status |
+|---|---|---|---|
+| **M1** | **Ingestion + alerting** | Cloud Run + Scheduler every 10 min, raw → GCS, dead-man's switch. The only time-critical item. Definition of done below. | **Running** |
+| — | Operator data-quality scorecard | First public artifact. Computable from a *single* snapshot, no history needed. | Planned |
+| M2 | Bronze / DuckLake | Daily Parquet batching from raw into DuckLake. | Planned |
+| M3 | Contracts | Pydantic schemas for both feeds. Validation runs here, downstream of raw — a schema change breaks M3, never M1. | Planned |
+| — | Transitions (SCD-2) + gold marts | Polars diff → transitions; SQLMesh silver → gold: uptime by EVSE / operator / region, AC-DC normalised. The technical highlight. | Planned |
+| — | Manual report | First report, written by hand and published. | Planned |
+| M4 | Semantic layer | Metric and dimension definitions in the repo, over gold Postgres. Decision #13. | Planned |
+| M5 | NL→SQL agent + evals | Agent targets metrics, not tables. Golden set of 50 written against metrics; CI regression. | Planned |
+| M6 | MCP server | Exposes the semantic layer to any agent. Decision #14. | Planned |
+| — | Report agent | Automates the manual report. | Planned |
+| M7 | Langfuse / agent cost | Tracing and cost per agent run. Ingestion observability is *not* here — it is in M1. Decision #15. | Planned |
+| — | Launch | Public dashboard, README with architecture, eval-accuracy chart, launch post. | Planned |
 
 ### Later
 
@@ -97,8 +97,8 @@ Monetisation ladder, honestly ranked:
 | 2 | Month 6+ | Consulting: siting / TCO studies for fleets | **Plausible** |
 | 3 | Month 12+ | Paid API over the archive — the MCP server (M6) is its first shape | Needs 12 months of history first |
 
-Phase 1 is the engine: the same weekly report is simultaneously portfolio proof, content,
-and lead generation.
+Phase 1 is the engine: the same weekly report is simultaneously the public proof of the
+archive, content, and lead generation.
 
 ## Open risks
 
@@ -109,4 +109,4 @@ and lead generation.
 | Dead-man's switch is itself misconfigured | Only caught by testing it: pause the Scheduler once and wait for the email |
 | Claude model availability in `europe-west1` | Check before the report agent — now the first Claude consumer (decision #9) |
 | Run time > 60s pushes out of free tier | First days of M1 in production |
-| Losing interest midway | Mitigated by shipping publicly at the scorecard, not at launch; and by the pause point — stopping costs nothing after M1 |
+| Solo capacity (~5-8 h/week) stalls progress | Mitigated by shipping publicly at the scorecard, not at launch; and by the pause point — stopping costs nothing after M1 |
