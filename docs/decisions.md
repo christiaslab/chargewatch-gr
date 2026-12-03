@@ -76,21 +76,21 @@ keep the chart that shows why.
 
 ### 11. No Kafka, Kubernetes, vector DB, or fine-tuning
 A 10-minute feed needs a cron, not a streaming platform. One container needs Cloud Run,
-not an orchestrator. The data is tabular, so RAG adds nothing. Over-engineering is a
-negative signal in senior review.
+not an orchestrator. The data is tabular, so RAG adds nothing. Each would add running
+cost and failure modes with no matching benefit.
 
 *Reverses if:* AFIR regulatory texts are added as a corpus → then RAG earns its place.
 
 ### 12. Shell scripts now, OpenTofu later
-IaC is the right end state and a good CV line, but costs roughly a week for zero benefit
-while there is one environment.
+IaC is the right end state, but costs roughly a week for zero benefit while there is
+one environment.
 
 *Reverses if:* a second environment (staging) is needed. That is the trigger — at which
 point it solves a real problem and makes a better story.
 
 ---
 
-*#13-15 added 2026-09-21 (CareerOS update). They change the order of work and the shape
+*#13-15 added 2026-09-21 (roadmap revision). They change the order of work and the shape
 of the agent layer; #1-12 above are untouched.*
 
 ### 13. Semantic layer: lightweight, no new service
