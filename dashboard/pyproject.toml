@@ -1,0 +1,20 @@
+[project]
+name = "chargewatch-dashboard"
+version = "0.1.0"
+description = "Optional read-only view of stale charge-point status per operator"
+requires-python = ">=3.12"
+dependencies = [
+    "streamlit>=1.50",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
