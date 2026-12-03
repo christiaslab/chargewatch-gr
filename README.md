@@ -1,73 +1,165 @@
 # ChargeWatch GR
 
-Agentic analytics over Greek EV-charging open data — uptime, reliability and pricing
-across ~4,250 charging locations and ~9,900 charge points, built from a feed that
-publishes only a live snapshot and keeps no history.
+[![CI](https://github.com/christiaslab/chargewatch-gr/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/christiaslab/chargewatch-gr/actions/workflows/ci.yml)
+[![verify](https://github.com/christiaslab/chargewatch-gr/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/christiaslab/chargewatch-gr/actions/workflows/verify.yml)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 
-*Work in progress. Started September 2026.*
+An archive of Greece's national EV-charging feed, and the analytics to be built on it.
 
-## Why
+Greece's national registry of public charge points (Μ.Υ.Φ.Α.Η.) publishes the live status
+of ~9,900 charge points at ~4,250 locations every 10 minutes, as open OCPI data. It
+publishes a **snapshot, not a history**: each file replaces the last, and nobody archives
+them. ChargeWatch GR captures every snapshot so the history exists, then turns it into
+answers the live feed cannot give: how reliable each operator's network is, how much of it
+is actually reporting, and what charging costs.
 
-The Μ.Υ.Φ.Α.Η. registry publishes charge-point status every 10 minutes and a static
-inventory daily, both as open OCPI data. Neither is archived by anyone. This project
-captures that stream and turns it into the history that does not otherwise exist, then
-uses it to answer questions the feed alone cannot: how reliable is each operator's
-network, how much of it is actually reporting, and what does charging cost relative to
-wholesale power.
+A single snapshot already shows why the raw feed is not enough: **over a third of the
+national network reports a status more than a day old**, and some operators stamp every
+record with the same timestamp. Measured findings are in
+[`docs/data-notes.md`](docs/data-notes.md).
 
-Analysis of a single live snapshot already shows why the raw feed is not enough — **over
-a third of the national network reports a status more than a day old**, and some
-operators stamp every record with the same timestamp. See `docs/data-notes.md`.
+## What runs today
+
+**Milestone 1, the logger, is in production on Google Cloud** (`europe-west1`):
+
+- **Cloud Scheduler** calls a **Cloud Run service** every 10 minutes for the dynamic
+  (status) feed, and once a day for the static (inventory) feed.
+- The service fetches the file and writes the bytes, unchanged (`.json.zip` as served), to
+  **Cloud Storage** as an immutable raw object:
+  `raw/<feed>/dt=YYYY-MM-DD/YYYYMMDDTHHMMZ.json.zip`.
+- Writes are **create-if-absent**: the object name comes from the schedule slot, so a
+  Scheduler retry cannot overwrite or duplicate a snapshot. The runtime service account
+  can create objects and do nothing else.
+- A **Cloud Monitoring dead-man policy** emails an alert when no successful write reaches
+  the raw bucket for 30 minutes. A logger fails silently, so the alert fires on the
+  *absence* of writes, not on errors.
+- **GCS is the only dependency in the write path.** No database, no parsing, no
+  validation before the write: a change in the feed's schema can break later processing
+  but can never stop the archive. A test enforces this (see below).
+
+Everything downstream reads from the raw archive and can be recomputed from it, so the
+later milestones can pause without losing data. Only the logger must never stop.
 
 ## Architecture
 
-```
-Cloud Scheduler ──(every 10 min)──→ Cloud Run Service
-                                          │
-                              fetch → raw to GCS (immutable)
-                                          │
-                     ─────────────────────┴─────────────────────
-                      M1 ends here. GCS is the only dependency in
-                      the write path — nothing below can stop the
-                      archive from being written.
-                                          │
-                        DuckDB ATTACH DuckLake (catalog: Neon Postgres)
-                                          │
-                      validate against contracts (orphans → quarantine)
-                                          │
-                              Polars: diff vs current state
-                                          │
-                                  write transitions
-                                          ↓
-                        SQLMesh: silver → gold ──→ Neon (gold schema)
-                                                        ↑
-                                 semantic layer: metric definitions (agent_ro, read-only)
-                                                        ↑
-                                  dashboard + NL→SQL agent · MCP server (any agent)
+Solid boxes are built and running; dashed boxes are planned.
+
+```mermaid
+flowchart TD
+    feed["Μ.Υ.Φ.Α.Η. open-data feed<br/>OCPI, .json.zip"]
+    sched["Cloud Scheduler<br/>every 10 min + daily"]
+    run["Cloud Run service<br/>fetch → store, nothing else"]
+    gcs[("Cloud Storage<br/>raw/, immutable")]
+    mon["Cloud Monitoring<br/>dead-man alert on missing writes"]
+
+    sched -->|OIDC| run
+    feed -->|HTTPS| run
+    run -->|create-if-absent| gcs
+    gcs -.->|write metrics| mon
+
+    lake["DuckLake on GCS<br/>catalog in Neon Postgres"]
+    contracts["Contracts<br/>Pydantic, orphans → quarantine"]
+    diff["Polars diff<br/>status transitions, SCD-2"]
+    gold[("Neon Postgres<br/>gold schema")]
+    semantic["Semantic layer<br/>metric definitions, read-only role"]
+    agents["NL→SQL agent · MCP server · dashboard"]
+
+    gcs --> lake --> contracts --> diff --> gold --> semantic --> agents
+
+    classDef planned stroke-dasharray: 5 5,color:#666;
+    class lake,contracts,diff,gold,semantic,agents planned;
 ```
 
-## Docs
+| Layer | Choice | Status |
+|---|---|---|
+| Ingestion | Cloud Run service + Cloud Scheduler | **Running** |
+| Raw storage | Cloud Storage, immutable `.json.zip` | **Running** |
+| Ingestion monitoring | Cloud Monitoring absence alert | **Running** |
+| Lake | DuckLake (catalog in Neon Postgres, Parquet in GCS), DuckDB | Planned (M2) |
+| Contracts | Pydantic schemas, validated downstream of raw | Planned (M3) |
+| Transform | Polars (snapshot diff) + SQLMesh (models) | Planned |
+| Serving | Neon Postgres gold schema behind a read-only role | Planned |
+| Semantic layer and agents | In-repo metric definitions, NL→SQL agent, MCP server | Planned (M4-M6) |
 
-| File | Contents |
+Every choice and the reason for it are in [`docs/decisions.md`](docs/decisions.md); the
+order of work and the M1 definition of done are in [`docs/roadmap.md`](docs/roadmap.md).
+
+## Repository layout
+
+| Path | Contents |
 |---|---|
-| `CLAUDE.md` | Working context and hard rules |
-| `docs/decisions.md` | Every locked technical choice with its reason |
-| `docs/data-notes.md` | Measured findings from both feeds |
-| `docs/roadmap.md` | Milestones, the M1 definition of done, and the business thesis |
-| `CONTRIBUTING.md` | Setup, checks, and how changes reach `main` |
+| `src/chargewatch/logger/` | The logger service (FastAPI): slot naming, fetch, store |
+| `tests/` | Logger tests; no network or cloud access needed |
+| `scripts/setup-gcp.sh` | One-off GCP setup: bucket, service accounts, alert policy |
+| `scripts/deploy.sh` | Builds and deploys the service and its Scheduler jobs (idempotent) |
+| `scripts/monitoring/` | The dead-man alert policy |
+| `docs/` | Decisions, roadmap, data findings, the M1 build spec |
+| `models.yaml` | Pinned model versions for the planned agents |
+| `adapters/`, `policies/`, `contracts/`, `tasks/`, `.claude/` | The development guardrail kit (below) |
 
-## Setup
+## Running the tests
 
-Manual prerequisites and the full script are in `scripts/setup-gcp.sh`. Once that has
-run, `scripts/deploy.sh` builds and deploys the logger service and wires up its two
-Cloud Scheduler jobs; it is idempotent and safe to re-run.
+Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
-## Data source
+```sh
+uv sync
+uv run pytest
+uv run ruff check
+uv run ruff format --check
+```
 
-Ministry of Infrastructure & Transport, Μ.Υ.Φ.Α.Η. registry —
-[public open data](https://electrokinisi.yme.gov.gr/public/HelpMyfah/PublicData/).
-Wholesale electricity prices from the ENTSO-E Transparency Platform.
+The logger tests stub the feed with `httpx.MockTransport` and the bucket with a fake, and
+cover slot flooring and time zones, object naming, metadata, create-if-absent behaviour,
+upstream failures (502) and storage failures (500), and that no payload bytes reach the
+logs. `tests/test_write_path_guard.py` fails if the logger gains any dependency beyond the
+five it needs, or imports a lake or warehouse driver.
 
-## Licence
+## Deployment
 
-Apache License 2.0 — see `LICENSE`.
+`scripts/setup-gcp.sh` lists the manual prerequisites (project, billing, budget alert) and
+then creates everything else idempotently. Once it has run, `scripts/deploy.sh` builds the
+container, deploys the service and creates or updates both Scheduler jobs. Neither script
+holds a secret; the service authenticates as its own service account.
+
+## How it is developed
+
+The project is built with AI-assisted coding (Claude Code) under a guardrail kit I wrote,
+installed here from its origin repository:
+
+- **Claude Code hooks** (`.claude/settings.json`, `scripts/hooks/`): a session banner, and
+  a pre-tool guard that blocks any edit or shell command carrying a secret-like value and
+  any read or search of a secret-bearing file. Permissions deny direct pushes, `curl` and
+  `rm -rf`, and bypass mode is disabled; branches are published only through
+  `scripts/push_increment.py`, which runs the verification first and never merges.
+- **Secrets and commit guards** (`scripts/commit_guard.py`, `scripts/commit_rules.py`):
+  before a commit, the staged snapshot is checked for secret-like values, private
+  identifiers, unexpected binaries, local instruction files, `.env` files and gitignored
+  paths.
+- **Commit-history check**: no attribution trailers or generated-by lines anywhere in the
+  history.
+- **CI**: `ci.yml` runs lint, format check and tests; `verify.yml` runs
+  `scripts/verify_kit.py`, which checks all of the above and that the kit files still match
+  the digests in `adapters/KIT_NOTICE.md`.
+- **Bounded tasks**: work is briefed as task contracts (`contracts/task-contract.yaml`,
+  `tasks/`) with an explicit write scope and the commands that prove it done.
+
+`CLAUDE.md` holds the project's hard rules and data rules; `AGENTS.md` and `policies/` hold
+the kit's working rules.
+
+Contributions follow [`CONTRIBUTING.md`](CONTRIBUTING.md); security reports go through
+[`SECURITY.md`](SECURITY.md).
+
+## Data source and licence
+
+Source: Ministry of Infrastructure and Transport, Μ.Υ.Φ.Α.Η. registry,
+[public open data](https://electrokinisi.yme.gov.gr/public/HelpMyfah/PublicData/) — the
+dynamic (status) and static (inventory) files. The publisher states no licence or rate
+limit for these files. This repository therefore contains **no feed data**: the archive is
+kept in a private bucket, and only code, documentation and measured summary statistics are
+published here.
+
+Wholesale electricity prices from the ENTSO-E Transparency Platform are planned as a
+second source and are not yet ingested.
+
+The code is licensed under the Apache License 2.0; see [`LICENSE`](LICENSE). The kit files
+listed in `adapters/KIT_NOTICE.md` are under the MIT licence stated there.
