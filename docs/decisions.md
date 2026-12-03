@@ -207,4 +207,6 @@ bot exemption — then return both files to the kit's copies.
 *Reversed 2026-10-08:* the kit gained its own bot exemption in version 14 (`bot_authors` in
 `adapters/project-spec.yaml`). With the upgrade to kit version 17 both files returned to the
 kit's copies and Dependabot's author email is listed under `bot_authors`; the behaviour is the
-same, now digest-checked by the kit.
+same, now digest-checked by the kit. The project's own test of the exemption
+(`scripts/test_commit_hygiene_bots.py`) was removed in 2026-12: it targeted the retired
+project copy, no longer ran, and the kit's `scripts/test_commit_hygiene.py` covers `bot_authors`.
