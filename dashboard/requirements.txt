@@ -1,0 +1,3 @@
+# For hosts that install from requirements.txt, such as Streamlit Community Cloud.
+# Mirrors the runtime dependency in pyproject.toml; keep the two in step.
+streamlit>=1.50
