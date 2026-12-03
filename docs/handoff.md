@@ -112,6 +112,7 @@ It exits non-zero unless the final tree equals the old `main`.
 - Everything else is replayed as is: authors (Claude and Dependabot included), author dates
   and messages. The final tree must equal the old main's; the script checks.
 """
+
 from __future__ import annotations
 
 import os
@@ -120,8 +121,21 @@ import sys
 import tempfile
 from pathlib import Path
 
-KIT_FOLD = ["9c5c009", "cfd0c34", "2004112", "180a0c2", "4aaeba0", "ea2699d", "ca91efc",
-            "441be58", "f8647db", "8deb410", "5b74648", "b04d07b", "773adda"]
+KIT_FOLD = [
+    "9c5c009",
+    "cfd0c34",
+    "2004112",
+    "180a0c2",
+    "4aaeba0",
+    "ea2699d",
+    "ca91efc",
+    "441be58",
+    "f8647db",
+    "8deb410",
+    "5b74648",
+    "b04d07b",
+    "773adda",
+]
 KIT_MSG = (
     "chore(kit): install the PAES guardrail kit, version 25\n\n"
     "Claude Code hooks, secrets and commit guards, the commit-history check and the\n"
@@ -176,8 +190,11 @@ def main() -> int:
     todo = msgdir / "todo.txt"
     todo.write_text(build_todo(msgdir))
     env = {**os.environ, "GIT_SEQUENCE_EDITOR": f"cp {todo}"}
-    subprocess.run(["git", "rebase", "-q", "-i", "--root", "--committer-date-is-author-date"],
-                   check=True, env=env)
+    subprocess.run(
+        ["git", "rebase", "-q", "-i", "--root", "--committer-date-is-author-date"],
+        check=True,
+        env=env,
+    )
     new_tree = git("rev-parse", "HEAD^{tree}").strip()
     if new_tree != old_tree:
         sys.exit(f"tree changed: {old_tree} -> {new_tree}")
