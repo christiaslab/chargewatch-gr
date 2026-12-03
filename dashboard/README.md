@@ -31,6 +31,12 @@ uv run --project dashboard pytest dashboard/tests
 
 The tests use an in-memory synthetic snapshot and never touch the network.
 
+### Hosting
+
+On Streamlit Community Cloud, point a new app at this repository, branch `main`, main
+file `dashboard/app.py`. It installs from `dashboard/requirements.txt`, which mirrors the
+runtime dependency in `pyproject.toml`.
+
 ## Data source
 
 The dynamic feed of the Greek national access point, fetched live when the page is
