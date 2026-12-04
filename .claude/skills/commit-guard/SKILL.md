@@ -1,6 +1,8 @@
 ---
 name: commit-guard
 description: Scan the staged snapshot or declared candidate paths for secret-like assignments, private identifiers, unexpected binaries, staged local-instruction or gitignored files, and vendor names, without echoing matched values. Triggers - before any commit, "run the commit guard", "scan staged files", "is it safe to commit".
+paes_group: 4
+dispatches: []
 ---
 
 # Commit guard (adapter wrapper)

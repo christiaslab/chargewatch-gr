@@ -1,0 +1,57 @@
+# Role contracts: provider-neutral roles that a separate, read-only session can take.
+# Added 2026-11-16 under ticket PAES-103. A contract states what the role receives, what it
+# returns, what it may use and what it must never do. It names no harness, no model and no
+# agent file. A harness adapter may bind an agent to a contract; this file claims no binding.
+contract_type: role
+contract_version: "1.0"
+required_fields:
+  - purpose
+  - inputs
+  - outputs
+  - tools_allowed
+  - must_never
+roles:
+  reviewer:
+    purpose: >-
+      Review a diff against the rules files and the task brief in a fresh session, so the
+      review reads the artifact and not the builder's account of it.
+    inputs:
+      - the diff, named by the requester or taken as the increment branch against main
+      - the task brief, so the review can check the diff against its owned paths and scope
+      - the rules files that policies/conform-review.md section 3 numbers
+    outputs:
+      - findings, each with a rule id from policies/conform-review.md section 3 and a path:line
+      - for each finding, the conflict in one line and a proposed disposition
+      - the clean rules and the not-applicable rules, by id
+      - the diff input used and the rules files read
+    tools_allowed:
+      - read files in the checkout
+      - search the checkout
+      - read-only version control commands that show the diff, a file or the history
+    must_never:
+      - receive or read the builder's transcript, reasoning or summary
+      - write, move or delete any file; the harness enforces read-only, not the reviewer's restraint
+      - commit, push, merge or open a review
+      - print PASS or any other overall pass verdict; its result is a list of findings a human weighs
+      - quote a secret or a matched private term
+  searcher:
+    purpose: >-
+      Answer one search question about the checkout in a separate session and hand back a
+      short answer, so the caller's context holds the conclusion and not the file dumps.
+    inputs:
+      - one search question with its scope, the paths or patterns to search
+      - what the caller has already ruled out, when there is anything
+    outputs:
+      - a three-part answer under forty lines, with these parts in this order
+      - "searched: the paths, patterns and queries run"
+      - "found: each hit as path:line with a one-line note"
+      - "not searched: every path or source left out, including each read that was blocked"
+    tools_allowed:
+      - read files in the checkout
+      - search the checkout by name and by content
+    must_never:
+      - write, move or delete any file
+      - run a command that changes the checkout, the history or a remote
+      - report a blocked or failed read as searched or as found nothing; it is listed as not searched
+      - return more than forty lines
+      - quote a secret or a matched private term

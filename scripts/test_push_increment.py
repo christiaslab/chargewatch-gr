@@ -361,9 +361,9 @@ class PushIncrementTest(unittest.TestCase):
         finally:
             sys.dont_write_bytecode = before
         parse = module.github_repository
-        self.assertEqual(parse("git@github.com:christiaslab/paes.git"), ("christiaslab", "paes"))
-        self.assertEqual(parse("https://github.com/christiaslab/paes.git"), ("christiaslab", "paes"))
-        self.assertEqual(parse("https://github.com/christiaslab/paes"), ("christiaslab", "paes"))
+        self.assertEqual(parse("git@github.com:example-owner/example-repo.git"), ("example-owner", "example-repo"))
+        self.assertEqual(parse("https://github.com/example-owner/example-repo.git"), ("example-owner", "example-repo"))
+        self.assertEqual(parse("https://github.com/example-owner/example-repo"), ("example-owner", "example-repo"))
         self.assertEqual(parse("https://github.com/owner/repo.name/"), ("owner", "repo.name"))
         self.assertIsNone(parse(str(self.origin)))
         self.assertIsNone(parse("/srv/git/paes.git"))

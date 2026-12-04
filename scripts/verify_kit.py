@@ -7,7 +7,9 @@ setting, hook wiring, the project specification and its verification command
 commit-history rule over HEAD, the staged-content rules
 over the index, task briefs under tasks/, and the kit digests recorded in
 adapters/KIT_NOTICE.md; and, Decision 0026, runs the kit test modules the manifest
-copies into this checkout. Prints one JSON document; exit 0 on PASS, 1 on FAIL.
+copies into this checkout; and, kit v45 (PAES-053), that every kit file of an installed
+target is committed, since a new worktree holds only committed files. Prints one JSON
+document; exit 0 on PASS, 1 on FAIL.
 Standard library only; imports the kit's own modules from scripts/.
 """
 from __future__ import annotations
@@ -22,13 +24,14 @@ from pathlib import Path
 
 SETTINGS = ".claude/settings.json"
 NOTICE = "adapters/KIT_NOTICE.md"
+GUIDANCE_ENTRY = "CLAUDE.md"  # written by kit.install() beside the manifest targets; imports @AGENTS.md
 REQUIRED_DENY = ("Bash(git push:*)", "Bash(git remote:*)", "Bash(rm -rf:*)", "Bash(curl:*)", "Bash(wget:*)")
 WILDCARD_ALLOW = {"*", "Bash", "Bash(*)", "Bash(*:*)", "Bash(:*)"}
-NO_BYPASS_KEY = "disableBypassPermissionsMode"
+NO_BYPASS_SETTING = "disableBypassPermissionsMode"
 # Permission fields the settings schema restricts to one string (kit v3, 2026-09-28). Any other value,
 # the boolean true included, has the whole settings file rejected and skipped: the deny list and the
 # hooks are then silently inactive while the file still parses as JSON, so presence alone proves nothing.
-RESTRICTED_VALUES = {NO_BYPASS_KEY: "disable", "disableAutoMode": "disable"}
+RESTRICTED_VALUES = {NO_BYPASS_SETTING: "disable", "disableAutoMode": "disable"}
 HOOK_COMMAND = re.compile(r'^python3 "\$CLAUDE_PROJECT_DIR"/(scripts/hooks/[a-z0-9_]+\.py)$')
 _DIGEST_LINE = re.compile(r"^([0-9a-f]{64})  (\S+)$", re.MULTILINE)
 _SKIPPED_LINE = re.compile(r"^skipped  (\S+)  ", re.MULTILINE)
@@ -79,8 +82,8 @@ def check_settings(root: Path) -> tuple[bool, str]:
     wild = [item for item in permissions.get("allow", []) if item in WILDCARD_ALLOW]
     if wild:
         problems.append("wildcard allow entries: " + ", ".join(wild))
-    if NO_BYPASS_KEY not in permissions:
-        problems.append(f'bypass mode is not disabled: permissions.{NO_BYPASS_KEY} is absent, expected the string "{RESTRICTED_VALUES[NO_BYPASS_KEY]}"')
+    if NO_BYPASS_SETTING not in permissions:
+        problems.append(f'bypass mode is not disabled: permissions.{NO_BYPASS_SETTING} is absent, expected the string "{RESTRICTED_VALUES[NO_BYPASS_SETTING]}"')
     for key, wanted in RESTRICTED_VALUES.items():
         if key in permissions and permissions[key] != wanted:
             problems.append(f'permissions.{key} is {json.dumps(permissions[key])}, not the string "{wanted}"; '
@@ -145,8 +148,10 @@ def check_project_spec(root: Path) -> tuple[bool, str]:
                 problems.append(f"{field} must be a list")
         elif not isinstance(value, str) or not value:
             problems.append(f"{field} must be one non-empty value")
-        elif field == "sandbox" and value not in kit.SANDBOX_VALUES:
-            problems.append(f"sandbox is {value!r}, expected on or off")
+    try:  # kit v43 (Decision 0038 point 1): the installer's resolver, so both refuse on the same table with the same text
+        kit.isolation_mode(spec)
+    except ValueError as error:
+        problems.append(str(error))
     if isinstance(spec.get("verification_command"), str) and SKIP_KIT_TESTS in spec["verification_command"]:
         problems.append(f"verification_command passes {SKIP_KIT_TESTS}; the declared verification runs the kit tests (Decision 0026)")
     for field in ("maintainer", "verification_command"):
@@ -313,6 +318,67 @@ def check_kit_tests(root: Path) -> tuple[bool, str]:
     return True, detail
 
 
+def _git_items(root: Path, *args: str) -> tuple[int, list[str], str]:
+    """Run one git command as an argument list in root; return its exit code, its NUL-separated output items and
+    the first non-empty stderr line (or "no stderr")."""
+    run = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+    reason = next((line.strip() for line in run.stderr.splitlines() if line.strip()), "no stderr")
+    return run.returncode, [item for item in run.stdout.split("\0") if item], reason
+
+
+def _git_failure(subcommand: str, code: int, reason: str) -> tuple[bool, str]:
+    """Fail closed: a git error never counts as an empty answer."""
+    return False, (f"git {subcommand} exited {code} while checking the kit files against HEAD: {reason}; "
+                   "refusing to pass with an unverified checkout")
+
+
+def check_kit_files_committed(root: Path) -> tuple[bool, str]:
+    """Kit v45 (PAES-053): in an installed target, every kit file on disk is in HEAD and every digest-checked copy
+    matches HEAD. A worktree made from a branch holds only committed files, so an uncommitted kit leaves the first
+    worktree without hooks, settings or policies. Template targets are the maintainer's to edit; they need only be committed.
+    The same holds for the project instructions file the installer writes beside the manifest (CLAUDE.md importing
+    @AGENTS.md): without it the first worktree never loads the working guidance."""
+    import kit  # from scripts/
+    notice = root / NOTICE
+    if not notice.is_file():
+        return True, "no kit notice; this checkout is the origin or was not installed from an export"
+    code, inside, _ = _git_items(root, "rev-parse", "--is-inside-work-tree")
+    if code != 0 or [item.strip() for item in inside] != ["true"]:
+        return False, "not a git checkout; the kit files must be committed before the first worktree"
+    text = notice.read_text(encoding="utf-8")
+    owned = set(_SKIPPED_LINE.findall(text)) | set(_MODIFIED_LINE.findall(text))
+    entries = kit.load_manifest(root)
+    present = sorted({entry.target for entry in entries if (root / entry.target).is_file()} | {NOTICE})
+    instructions = root / GUIDANCE_ENTRY
+    guidance = [GUIDANCE_ENTRY] if instructions.is_file() and "@AGENTS.md" in instructions.read_text(encoding="utf-8", errors="replace") else []
+    has_head = _git_items(root, "rev-parse", "--verify", "--quiet", "HEAD")[0] == 0
+    committed: set[str] = set()
+    if has_head:  # a nonzero rev-parse means no commit yet, so nothing is committed
+        code, items, reason = _git_items(root, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", *present, *guidance)
+        if code != 0:
+            return _git_failure("ls-tree", code, reason)
+        committed = set(items)
+    uncommitted = [path for path in present if path not in committed]
+    guidance_uncommitted = [path for path in guidance if path not in committed]
+    copies = sorted({entry.target for entry in entries if entry.role == "copy" and entry.target in committed and entry.target not in owned})
+    changed: list[str] = []
+    if copies:
+        code, items, reason = _git_items(root, "diff", "HEAD", "--name-only", "--relative", "-z", "--", *copies)
+        if code != 0:
+            return _git_failure("diff", code, reason)
+        changed = sorted(items)
+    problems = []
+    if uncommitted:
+        problems.append(f"{len(uncommitted)} kit files not committed: {', '.join(uncommitted)}")
+    if guidance_uncommitted:
+        problems.append(f"the generated project instructions file that imports @AGENTS.md is not committed: {', '.join(guidance_uncommitted)}")
+    if changed:
+        problems.append(f"{len(changed)} kit copies differ from HEAD: {', '.join(changed)}")
+    if problems:
+        return False, "; ".join(problems) + "; commit the kit files before the first worktree, which holds only committed files"
+    return True, f"{len(present) + len(guidance)} kit files committed; {len(copies)} kit copies match HEAD"
+
+
 CHECKS = (
     ("kit-settings", check_settings),
     ("kit-hooks-wired", check_hooks),
@@ -322,6 +388,7 @@ CHECKS = (
     ("kit-staged-content", check_staged_content),
     ("kit-task-briefs", check_task_briefs),
     ("kit-notice-digests", check_notice_digests),
+    ("kit-files-committed", check_kit_files_committed),
     ("kit-tests", check_kit_tests),
 )
 
