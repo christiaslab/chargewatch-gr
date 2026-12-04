@@ -190,20 +190,38 @@ differs: a log-based counter on `event="snapshot"` with the same absence conditi
 
 Each line maps to the M1 DoD in `docs/roadmap.md`.
 
-- [ ] **Service-account write path proved end to end:** `gcloud scheduler jobs run
+- [x] **Service-account write path proved end to end:** `gcloud scheduler jobs run
       chargewatch-logger-dynamic` → `gcloud storage ls -l gs://chargewatch-raw-gr/raw/dynamic/`
       shows the object. The container holds no other credential.
-- [ ] **Idempotency:** `jobs run` twice inside one slot → one object, second run logs
+      *Verified: a manual run wrote slot `20260922T1320Z` on 2026-09-22. Re-checked
+      2026-12-04 without a manual run: revision `00004-8f9` runs as `chargewatch-run` with
+      only `GCS_BUCKET` set, and scheduled runs wrote every slot of the day so far.*
+- [x] **Idempotency:** `jobs run` twice inside one slot → one object, second run logs
       `created=false`. A retention check: `raw/` object count never decreases.
-- [ ] **Retries:** temporarily set `FEED_URL_DYNAMIC` to an unreachable host → Cloud Run
+      *Verified: a manual run into a filled slot logged `created=false` with no second
+      object (2026-10-03). `dt=2026-09-22` re-counted 65/65 on 2026-12-04.*
+- [x] **Retries:** temporarily set `FEED_URL_DYNAMIC` to an unreachable host → Cloud Run
       logs show 502 and Scheduler shows three attempts; restore.
-- [ ] **Dead-man's switch, both halves:** pause `chargewatch-logger-dynamic` → email
+      *Verified by a real upstream outage instead (2026-11-23, until about 22:15 UTC):
+      `ConnectTimeout` four times per slot, 30/60/120 s backoff, and the third retry stored
+      slot `20261123T2210Z`. Job config `retryCount: 3`. At least slots 21:30–22:00 are
+      lost.*
+- [x] **Dead-man's switch, both halves:** pause `chargewatch-logger-dynamic` → email
       within 35 min → resume → incident resolves. The `method` label confirmed (§8).
-- [ ] **Write path is GCS only:** dependency grep in §4 empty; no Neon/DuckLake/ENTSO-E
-      /model references anywhere under `src/`.
-- [ ] **Run time:** Cloud Run request latency p50 < 60 s on day one (decision #2 trigger).
-- [ ] **Least privilege:** `chargewatch-run` holds only `objectCreator` on the bucket;
+      *Verified by the same outage: alert and resolve emails received with the production
+      filter, which also confirms the label. Earlier test without pausing the job: the
+      filter was switched to a silent series; both halves seen, 2026-09-26 to 2026-10-03.*
+- [x] **Write path is GCS only:** dependency grep in §4 empty; no Neon/DuckLake/ENTSO-E
+      /model references anywhere under `src/`. *Re-checked 2026-12-04.*
+- [x] **Run time:** Cloud Run request latency p50 < 60 s on day one (decision #2 trigger).
+      *Day-one data has aged out; re-checked 2026-12-04: p50 `duration_ms` = 310 over the
+      last 30 runs.*
+- [x] **Least privilege:** `chargewatch-run` holds only `objectCreator` on the bucket;
       `chargewatch-scheduler` holds only `run.invoker` on the service.
-- [ ] **Budget alert** exists at ~5 €/month gross (already created).
-- [ ] **48 h unattended:** `gcloud storage ls gs://chargewatch-raw-gr/raw/dynamic/dt=<day>/ | wc -l`
+      *Re-checked 2026-12-04, including no project-level role for either account.*
+- [x] **Budget alert** exists at ~5 €/month gross (already created).
+      *Re-checked 2026-12-04: `chargewatch-monthly`, 5 EUR, credits excluded.*
+- [x] **48 h unattended:** `gcloud storage ls gs://chargewatch-raw-gr/raw/dynamic/dt=<day>/ | wc -l`
       = 144 for two consecutive full UTC days; one object per day under `raw/static/`.
+      *Verified: gap check 1554/1554 dynamic and 11/11 static on 2026-10-03; 2026-12-02
+      and 2026-12-03 re-counted 144 + 1 each.*
