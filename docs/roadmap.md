@@ -46,8 +46,9 @@ M1 is done when the logger **runs unattended** — not when it runs once.
 
 - **Cloud Run Service + Cloud Scheduler**, every 10 minutes. Each run writes one
   `.json.zip` object, as served, under `gs://chargewatch-raw-gr/raw/`.
-- **Dead-man's switch.** Cloud Monitoring alert: no new object in the raw prefix for
-  ~30 minutes → email. The failure mode of a logger is silence, not an error, so the
+- **Dead-man's switch.** Cloud Monitoring alert: no successful object write anywhere in
+  the raw bucket for ~30 minutes → email. It watches the whole bucket, not only the
+  `raw/` prefix: the GCS request metric has no object-name label. The failure mode of a logger is silence, not an error, so the
   alert fires on *absence*. Verify it once by pausing the Scheduler job and waiting for
   the email.
 - **GCS is the only dependency in the write path.** No Neon, no DuckLake, no validation
