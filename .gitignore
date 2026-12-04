@@ -29,6 +29,8 @@ lifecycle.json
 LEARNINGS.md
 CLAUDE.local.md
 private/
+HANDOFF*.md
+handoff*.md
 
 # Claude Code
 .claude/worktrees/
