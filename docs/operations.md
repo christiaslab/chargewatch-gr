@@ -14,11 +14,14 @@ Cloud Run service `chargewatch-logger`, `europe-west1`, deployed with `scripts/d
 | `chargewatch-logger-00002-jfz` | 2026-10-03 07:57 | Error detail kept out of the HTTP body (CodeQL `py/stack-trace-exposure`) |
 | `chargewatch-logger-00003-tzf` | 2026-10-21 19:13 | Source commit not recorded |
 | `chargewatch-logger-00004-8f9` | 2026-12-04 10:45 | `main` at `e46e06b`: `opentelemetry-api` 1.45.2 (Dependabot security fix) |
+| `chargewatch-logger-00005-llh` | 2026-12-04 12:56 | `main` at `951f43a`: total fetch deadline, `severity` on the log line |
 
 Each revision's image lives in the Artifact Registry repository `cloud-run-source-deploy`
 (`europe-west1`). `scripts/artifact-cleanup.sh` sets the retention policy: keep the three
 most recent images, delete the rest once older than 30 days. A revision whose image is
 gone can no longer be rolled back to, so roll back only to one of the three newest.
+The policy was set in dry-run mode on 2026-12-04 12:57 UTC; it deletes nothing until
+`--apply`.
 
 ## Archive gaps
 
