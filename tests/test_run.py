@@ -11,6 +11,7 @@ from google.api_core.exceptions import GoogleAPIError, PreconditionFailed
 
 import chargewatch.logger.app as app_module
 from chargewatch.logger.app import app, get_settings, get_transport
+from chargewatch.logger.fetch import FetchDeadlineExceeded
 from chargewatch.logger.settings import Settings
 
 PAYLOAD = b"PK\x03\x04not-really-a-zip"
@@ -127,7 +128,7 @@ def test_stores_object_with_name_content_type_and_metadata(client, bucket, capsy
     assert metadata["fetched-at"].endswith("+00:00")
 
     lines = log_lines(capsys)
-    assert lines == [{**body, "event": "snapshot"}]
+    assert lines == [{**body, "event": "snapshot", "severity": "INFO"}]
 
 
 def test_static_feed_uses_its_own_url_and_prefix(client, bucket):
@@ -159,7 +160,9 @@ def test_existing_object_is_not_overwritten(client, bucket, capsys):
     assert response.json()["created"] is False
     assert response.json()["object"] == EXPECTED_NAME
     assert len(bucket.uploads) == 1
-    assert log_lines(capsys)[0]["event"] == "snapshot"
+    [line] = log_lines(capsys)
+    assert line["event"] == "snapshot"
+    assert line["severity"] == "INFO"
 
 
 @pytest.mark.parametrize(
@@ -169,8 +172,9 @@ def test_existing_object_is_not_overwritten(client, bucket, capsys):
         (lambda request: httpx.Response(200, content=b""), "0 bytes"),
         (raising(httpx.ReadTimeout("read timed out")), "ReadTimeout"),
         (raising(httpx.ConnectError("refused")), "ConnectError"),
+        (raising(FetchDeadlineExceeded("too slow")), "FetchDeadlineExceeded"),
     ],
-    ids=["upstream-500", "empty-body", "timeout", "connection-error"],
+    ids=["upstream-500", "empty-body", "timeout", "connection-error", "total-deadline"],
 )
 def test_fetch_failures_are_502_and_never_upload(client, bucket, capsys, handler, error_fragment):
     set_upstream(handler)
@@ -182,7 +186,7 @@ def test_fetch_failures_are_502_and_never_upload(client, bucket, capsys, handler
     assert body == {"feed": "dynamic", "stage": "fetch"}
     assert bucket.uploads == []
     [line] = log_lines(capsys)
-    assert line == {**body, "error": line["error"], "event": "snapshot_failed"}
+    assert line == {**body, "error": line["error"], "event": "snapshot_failed", "severity": "ERROR"}
     assert error_fragment in line["error"]
 
 
@@ -195,7 +199,7 @@ def test_gcs_error_is_500(client, bucket, capsys):
     body = response.json()
     assert body == {"feed": "dynamic", "stage": "store"}
     [line] = log_lines(capsys)
-    assert line == {**body, "error": line["error"], "event": "snapshot_failed"}
+    assert line == {**body, "error": line["error"], "event": "snapshot_failed", "severity": "ERROR"}
     assert "gcs down" in line["error"]
 
 

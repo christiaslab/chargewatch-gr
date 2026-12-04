@@ -41,8 +41,11 @@ Secret Manager; ENTSO-E; in-process retries; error-rate alerts; any model.
 
 ### 3.3 Fetch
 
-- `httpx.Client`, total timeout 45 s (`FETCH_TIMEOUT_S`), follow redirects, no
-  conditional headers (a 304 would be a gap).
+- `httpx.Client`, follow redirects, no conditional headers (a 304 would be a gap).
+- Timeout 45 s (`FETCH_TIMEOUT_S`), applied twice: to each phase (connect, each read),
+  and as a total deadline checked while the body streams in, so a slow trickle still
+  ends. A run takes at most about 90 s, inside the 120 s Cloud Run and Scheduler
+  deadlines; a deadline overrun is a fetch failure like any other timeout.
 - Success = HTTP 200 **and** `len(body) > 0`. Nothing else is checked — not the zip
   magic, not the content type. Bytes in, bytes out.
 
@@ -61,15 +64,17 @@ Secret Manager; ENTSO-E; in-process retries; error-rate alerts; any model.
 | Outcome | Status | Body |
 |---|---|---|
 | stored, or already present | 200 | `{"feed","object","bytes","created","duration_ms"}` |
-| upstream non-200, empty body, timeout, connection error | 502 | `{"feed","stage":"fetch","error"}` |
-| GCS error other than 412 | 500 | `{"feed","stage":"store","error"}` |
+| upstream non-200, empty body, timeout, connection error | 502 | `{"feed","stage":"fetch"}` |
+| GCS error other than 412 | 500 | `{"feed","stage":"store"}` |
 
 Any non-2xx makes Scheduler retry. There is no in-process retry.
 
 ### 3.6 Logging
 
 One JSON line per run on stdout (Cloud Run ingests it): on success the 200 body plus
-`"event":"snapshot"`; on failure the error body plus `"event":"snapshot_failed"`. Nothing
+`"event":"snapshot"` and `"severity":"INFO"`; on failure the error body, the error detail
+(`"error"`, never in the HTTP body) plus `"event":"snapshot_failed"` and
+`"severity":"ERROR"`. Cloud Run lifts `severity` into the entry's own severity. Nothing
 else is logged at INFO. No payload contents, ever.
 
 ### 3.7 Configuration (env, via `pydantic-settings`)
