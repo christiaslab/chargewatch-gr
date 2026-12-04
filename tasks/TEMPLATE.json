@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "key-000-short-slug",
+  "goal": "One or two sentences: what the increment achieves and why, in the words a reviewer will check the pull request against.",
+  "owned_paths": [
+    "path/to/each-file-the-child-may-write",
+    "tasks/key-000-short-slug.json"
+  ],
+  "out_of_scope": [
+    "the nearest tempting change the child must not make",
+    "work kept for a later ticket, named by its ticket"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/key-000-short-slug.json",
+    "the focused test or check of this increment",
+    "the verification command of adapters/project-spec.yaml"
+  ],
+  "hand_back": "A pull request opened by scripts/push_increment.py, quoting the verification result and the figures this ticket asks for. Not merged.",
+  "note": "Template: copy to tasks/<key>-<###>-<slug>.json (policies/worktree-flow.md rule 3), replace every field, delete what does not apply, keep the brief near 250 words. Ticket, date and provenance go here: the rulings or decisions the task serves. Fixed child rules live in policies/child-session.md and are never repeated in a brief."
+}

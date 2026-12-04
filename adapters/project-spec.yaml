@@ -14,6 +14,9 @@ release_authority: same as maintainer
 verification_command: python3 scripts/verify_kit.py
 handoff_pointer: none
 integration: push script: github
+# Isolation mode (Decision 0038 point 1). No harness sandbox yet; revisit when a verified-external setup exists.
+isolation: acknowledged-unguarded
+isolation_acknowledged_by: Panagiotis Christias, 2026-12-04
 # Author emails whose commits may carry a Signed-off-by trailer (kit v14, docs/decisions.md #16: Dependabot's
 # sign-off cannot be switched off); the commit-history check stays strict for everyone else.
 bot_authors:

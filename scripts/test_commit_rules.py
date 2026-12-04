@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -49,6 +50,78 @@ class VendorTermMatcherTest(unittest.TestCase):
         self.assertEqual(commit_rules.vendor_hits("Claude and Acme", ("acme",)), ["acme"])
 
 
+class WideSecretPatternTest(unittest.TestCase):
+    """Kit v33: one positive and one negative case per wider form; the strings are built by concatenation so that this
+    file spells no secret shape itself (hand-off 91 Learned PY)."""
+
+    def test_environment_assignment(self) -> None:
+        self.assertEqual(commit_rules.wide_secret_rules("export OPENAI_API_" + "KEY" + "=" + "abc123"), ["secret-like-environment-assignment"])
+        self.assertEqual(commit_rules.wide_secret_rules("MAX_RETRIES=5\nPUBLIC_KEY_PATH=/etc/x\nexport PATH=/bin"), [])
+
+    def test_bearer_header(self) -> None:
+        self.assertEqual(commit_rules.wide_secret_rules("Authorization: Bear" + "er " + "eyJhbGciOiJIUzI1NiJ9.x"), ["bearer-authorization-header"])
+        self.assertEqual(commit_rules.wide_secret_rules("a Bearer header is sent; Bearer authorization"), [])
+
+    def test_aws_access_key_id(self) -> None:
+        self.assertEqual(commit_rules.wide_secret_rules("aws_id = AK" + "IA" + "ABCDEFGH" + "IJKLMNOP"), ["aws-access-key-id"])
+        self.assertEqual(commit_rules.wide_secret_rules("AKIAKI AK" + "IA" + "abcdefghijklmnop AK" + "IA" + "ABCDEFGHIJ"), [])
+
+    def test_provider_prefixed_keys(self) -> None:
+        for sample in ("sk" + "-" + "a" * 24, "gh" + "p_" + "A1" * 18, "github_" + "pat_" + "a" * 30,
+                       "xo" + "xb-" + "12-" * 5, "AI" + "za" + "x" * 35):
+            self.assertEqual(commit_rules.wide_secret_rules("k=" + sample), ["provider-prefixed-key"], sample[:4])
+        self.assertEqual(commit_rules.wide_secret_rules("sk-short ghp_x github_pat_ xoxb- AIza task-123"), [])
+
+    def test_environment_assignment_spaced_json_and_yaml_forms(self) -> None:
+        # kit v34 (PAES-025): spaces around the equals sign, a quoted name with a colon, and a bare YAML colon
+        for sample in ("OPENAI_API_" + "KEY" + " = " + '"abc123"', '{"OPENAI_API_' + 'KEY' + '": "abc123"}',
+                       "DB_" + "PASSWORD" + ": hunter2", "'APP_" + "SECRET" + "' = 'x'"):
+            self.assertEqual(commit_rules.wide_secret_rules(sample), ["secret-like-environment-assignment"], sample[:6])
+        negative = ("MAX_RETRIES = 5\nPUBLIC_KEY_PATH: /etc/x\nif API_" + "KEY" + " == other:\n"
+                    'os.environ["X_' + 'TOKEN"]\nX_' + "KEY:\n  nested: 1\n")
+        self.assertEqual(commit_rules.wide_secret_rules(negative), [])
+
+    def test_environment_assignment_keeps_the_v33_forms(self) -> None:
+        # session 96 (PAES-025): a no-space value that starts with an equals sign, and the plain no-space form
+        for sample in ("API_" + "KEY" + "=" + "=" + "abc123", "DB_" + "PASSWORD" + "=" + "hunter2"):
+            self.assertEqual(commit_rules.wide_secret_rules(sample), ["secret-like-environment-assignment"], sample[:6])
+        self.assertEqual(commit_rules.wide_secret_rules("if API_" + "KEY" + " == other:"), [])
+
+    def test_every_v33_environment_positive_still_matches(self) -> None:
+        # the kit v33 expression as a literal baseline: every positive sample of this module it matched, v34 matches
+        v33 = re.compile(r"\b[A-Z][A-Z0-9_]*_(?:KEY|TOKEN|SECRET|PASSWORD)=\S+")
+        current = dict(commit_rules.WIDE_SECRET_PATTERNS)["secret-like-environment-assignment"]
+        samples = (
+            "export OPENAI_API_" + "KEY" + "=" + "abc123", "OPENAI_API_" + "KEY" + " = " + '"abc123"',
+            '{"OPENAI_API_' + 'KEY' + '": "abc123"}', "DB_" + "PASSWORD" + ": hunter2", "'APP_" + "SECRET" + "' = 'x'",
+            "API_" + "KEY" + "=" + "=" + "abc123", "DB_" + "PASSWORD" + "=" + "hunter2",
+            "A_" + "TOKEN" + "=" + "v1 and AK" + "IA" + "Q" * 16, "export OPENAI_API_" + "KEY" + "=" + "synthetic-value\n",
+            "Authorization: Bear" + "er " + "eyJhbGciOiJIUzI1NiJ9.x", "aws_id = AK" + "IA" + "ABCDEFGH" + "IJKLMNOP",
+        )
+        matched = [sample for sample in samples if v33.search(sample)]
+        self.assertEqual(len(matched), 5)
+        for sample in matched:
+            self.assertTrue(current.search(sample), sample[:6])
+
+    def test_bearer_header_has_no_minimum_length(self) -> None:
+        # kit v34 (PAES-025): a short token after an Authorization header, or a short bare token with a digit or symbol
+        for sample in ("Authorization: Bear" + "er " + "abc", '"Authorization": "Bear' + 'er ' + 'q"', "Bear" + "er " + "a.b"):
+            self.assertEqual(commit_rules.wide_secret_rules(sample), ["bearer-authorization-header"], sample[:6])
+        # the two forms kit v33 flagged: sixteen or more letters after a bare Bearer, and a token on the next line
+        for sample in ("Bear" + "er " + "abcdefgh" + "ijklmnop", "Bear" + "er\n" + "tok" + "3n"):
+            self.assertEqual(commit_rules.wide_secret_rules(sample), ["bearer-authorization-header"], sample[:6])
+        self.assertEqual(commit_rules.wide_secret_rules("Bearer token auth; send Bearer $TOKEN; Bearer\nnext"), [])
+
+    def test_aws_temporary_access_key_id(self) -> None:
+        # kit v34 (PAES-025): the temporary STS prefix ASIA beside the long-term AKIA
+        self.assertEqual(commit_rules.wide_secret_rules("aws_id = AS" + "IA" + "ABCDEFGH" + "IJKLMNOP"), ["aws-access-key-id"])
+        self.assertEqual(commit_rules.wide_secret_rules("ASIAN AS" + "IA" + "abcdefghijklmnop AS" + "IA" + "ABCDEFGHIJ"), [])
+
+    def test_rules_are_sorted_and_never_echo(self) -> None:
+        text = "A_" + "TOKEN" + "=" + "v1 and AK" + "IA" + "Q" * 16
+        self.assertEqual(commit_rules.wide_secret_rules(text), ["aws-access-key-id", "secret-like-environment-assignment"])
+
+
 class LocalFileRuleTest(unittest.TestCase):
     def test_local_instruction_files(self) -> None:
         for name in ("CLAUDE.local.md", "AGENTS.local.md", "notes/foo.local.md", ".claude/settings.local.json"):
@@ -78,6 +151,12 @@ class StagedScanTest(unittest.TestCase):
         path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+        try:
+            path.read_bytes()
+        except PermissionError:
+            # The Codex review sandbox (adapters/codex-review.sb) denies file-read on
+            # secret-file names, so git add could not read this file either.
+            self.skipTest(f"file-read of {relative} denied by the review sandbox secret-file name rule")
         git(self.root, "add", *(["-f"] if force else []), relative)
 
     def test_clean_stage_passes_with_no_advisory(self) -> None:
@@ -100,6 +179,14 @@ class StagedScanTest(unittest.TestCase):
         self.assertEqual(report["result"], "FAIL")
         self.assertIn({"path": "secrets/key.txt", "rule": "gitignored-path-staged"}, report["findings"])
         self.assertNotIn("not-a-real-value", str(report))
+
+    def test_staged_wide_secret_form_fails_without_echo(self) -> None:
+        self.stage("deploy/run.sh", "export OPENAI_API_" + "KEY" + "=" + "synthetic-value\n")
+        report = commit_rules.scan_staged(self.root)
+        self.assertEqual(report["result"], "FAIL")
+        self.assertEqual(report["findings"], [{"path": "deploy/run.sh", "rule": "secret-like-environment-assignment"}])
+        self.assertIn("aws-access-key-id", report["checks"])
+        self.assertNotIn("synthetic-value", str(report))
 
     def test_vendor_name_is_an_advisory_not_a_failure(self) -> None:
         self.stage("docs/decision.md", "The adapter targets Claude Code as the development environment.\n")
@@ -124,7 +211,7 @@ class StagedScanTest(unittest.TestCase):
         code, text = run(["--root", str(self.root)])
         self.assertEqual(code, 0)
         self.assertIn('"result": "PASS"', text)
-        self.stage(".env", "SECRET=synthetic\n", force=True)
+        self.stage(".env", "SEC" + "RET=" + "synthetic\n", force=True)
         code, text = run(["--root", str(self.root)])
         self.assertEqual(code, 1)
         self.assertNotIn("synthetic", text)

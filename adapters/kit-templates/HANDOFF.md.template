@@ -1,0 +1,19 @@
+# Hand-off
+
+Replace every guidance line below. Keep the four headings in this order and the whole file at 60 lines or fewer, then run `python3 scripts/handoff_check.py <path>` on it.
+
+## Outcome
+
+One to three lines: what the session finished, and the branch and review it leaves.
+
+## Verification
+
+The verification command, then its result line exactly as it printed, quoted in a code block. Until that quote is here the check fails.
+
+## Open items
+
+Every open worktree, branch, review and question the session leaves, one per line.
+
+## Next
+
+The first action for the next session.

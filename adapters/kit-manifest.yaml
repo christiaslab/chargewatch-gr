@@ -70,22 +70,22 @@
 # digest-checked, only when the maintainer names it with `install --upgrade --own <path>` (otherwise refused and failing as in
 # version twelve; the upgrade line lists the owned paths), gives worktree-flow rule 3 the same-checkout `.worktrees/<slug>` variant and has the
 # conform review record a rule whose source file the target lacks as not applicable. No entry changes.
-# Version 15 (2026-10-07, the Codex review of kit v14, christiaslab/paes#77, ruled by the owner that day): the sandbox block
+# Version 15 (2026-10-07, the Codex review of kit v14, origin pull request 77, ruled by the owner that day): the sandbox block
 # names the push-script command `python3 scripts/push_increment.py *` in `excludedCommands` beside `gh *`, since the
 # exclusion matches the text of the Bash call only (exact without the trailing ` *`) and the script launches gh, and allows `*.github.com` beside `github.com`
 # for the github backend so the REST fallback reaches api.github.com. No entry changes.
-# Version 16 (2026-10-07, the conform tension left open by the context guard increment, christiaslab/paes#85): the kit
+# Version 16 (2026-10-07, the conform tension left open by the context guard increment, origin pull request 85): the kit
 # copy of scripts/test_hooks.py carries the context guard's test class, skipped in a target where the script is absent
 # (Decision 0024, PAES-only), so an upgrade rewrites the v15 copy and the notice records the new digest. No entry changes.
-# Version 17 (2026-10-07, Decision 0025, christiaslab/paes#98 brief): scripts/kit.py gains the `digests` subcommand that writes
+# Version 17 (2026-10-07, Decision 0025, origin pull request 98 brief): scripts/kit.py gains the `digests` subcommand that writes
 # adapters/kit-digests.txt at the origin, the kit_version and one digest per copy, read by the verifier's kit-copy-drift check;
 # the record is not an entry and does not travel with the kit. No entry changes.
-# Version 18 (2026-10-08, the --draft request and the three kit findings of the forty-sixth session, christiaslab/paes#108): the push
+# Version 18 (2026-10-08, the --draft request and the three kit findings of the forty-sixth session, origin pull request 108): the push
 # script gains `--draft`, passed to `gh pr create` and to the REST payload and reported as `"draft"`, so a host with CODEOWNERS
 # asks no code owner to review until the maintainer marks the pull request ready; the installer refuses a source that resolves
 # to the same tree as the target, records the export's digest for a target-owned copy whose bytes equal the export's on
 # upgrade, and warns when a kit test copy tests a target-owned or changed module. No entry changes.
-# Version 19 (2026-10-10, the two upgrade findings of the forty-ninth session, christiaslab/paes#113): `--project-name` is optional;
+# Version 19 (2026-10-10, the two upgrade findings of the forty-ninth session, origin pull request 113): `--project-name` is optional;
 # under `--upgrade` an absent name is read from the target's adapters/project-spec.yaml and refused by name when neither gives one,
 # or when the flag is absent without `--upgrade`; the default report of an upgrade is adapters/KIT_UPGRADE_REPORT_<date>_V<version>.md,
 # dated today with the export's kit version, so a second upgrade on the same day at a newer version needs no `--report`; the install
@@ -109,7 +109,171 @@
 # Version 25 (2026-10-11, correction record of 2026-10-11 to Decision 0019): the kit copy of scripts/test_hooks.py
 # asserts that the event feed writes the SessionStart keys meta.cwd and meta.branch; the feed hook stays PAES-only and
 # its tests skipped in a target. No code changes in the kit. No entry changes.
-kit_version: 25
+# Version 26 (2026-10-11, second correction record of 2026-10-11 to Decision 0027): the kit copy of scripts/test_hooks.py
+# asserts the context guard's new child figures, a child session under .claude/worktrees/<slug> at 120,000 and 140,000,
+# the control room unchanged at 300,000 and 400,000; the guard stays PAES-only and skipped in a target. No code changes in
+# the kit. No entry changes.
+# Version 27 (2026-10-11, Decision 0031 points 2 and 7): the kit copy .claude/skills/commit-guard/SKILL.md and the
+# templates of verify-kit and publish-increment gain the frontmatter keys paes_group (4, 4 and 5) and dispatches, an empty
+# list; the bodies are unchanged and a target's skill loader ignores the extra keys. No entry changes.
+# Version 28 (2026-10-12, ticket PAES-001, PAES session 61 ruling 2 and session 62 rulings 2 and 3): policies/child-session.md
+# states once the rules every child session follows, so a prompt is a pointer plus deltas; tasks/TEMPLATE.json is the brief
+# template of about 250 words; worktree-flow rule 3 names a numbered ticket <key>-<###>-<short-slug>, forward only; the
+# AGENTS.md template points at the policy and the template. Entry changes: the policy and the template join as copies.
+# Version 29 (2026-10-12, ticket PAES-008, owner rulings of PAES session 65): policies/child-session.md gains section 4,
+# the routine a control room follows when it nears its context limit (freeze, collect, record an "Open sessions" table,
+# hand over to a fresh control room, adopt running children, clean up after confirmation), and fixed rule 1 states that
+# every child starts in its own worktree, never in the primary checkout. No entry changes.
+# Version 30 (2026-10-12, ticket PAES-006, Decision 0032, which supersedes Decision 0027 and its two corrections): the kit
+# copy of scripts/test_hooks.py asserts one pair of context-guard figures for every session, 120,000 and 140,000, the
+# control room included, the role still read from the payload's cwd for the exemptions and the relay; the guard stays
+# PAES-only and skipped in a target. policies/child-session.md fixed rule 3 names Decision 0032. No entry changes.
+# Version 31 (2026-10-15, owner ruling of PAES session 83): policies/child-session.md rule 6 of section 4 is generalised
+# to control rooms: a session is archived once its work is complete (child: pull request merged; control room: hand-off
+# merged and the pointer on main), by whichever session finds it complete, without asking; branches and worktrees are
+# still deleted only after the owner confirms each in chat. No entry changes.
+# Version 32 (2026-10-16, PAES-022, Decision 0035 point 4): scripts/task_contract.py compares a valid brief with every
+# active brief and fails on a shared owned path or one nested under another brief's path; active briefs come from the
+# Open sessions table of the latest hand-off, else from branches with commits not on main by git cherry, and --active
+# replaces the rule. scripts/test_task_contract.py gains ten tests. No entry changes.
+# Version 33 (2026-10-19, PAES-024, hand-off 91 findings 1, 2 and 4, owner rulings of session 92): scripts/commit_rules.py
+# adds the wider secret forms the pilot patterns miss, an upper-case environment name ending in KEY, TOKEN, SECRET or
+# PASSWORD assigned a value, a Bearer authorization header, an AWS access key id and a bare provider-prefixed key; the
+# staged scan and the secrets guard hook share that one list, the hook skipping the wider forms only when the module is
+# missing; scripts/pilot_core.py and scripts/commit_guard.py stay unchanged, bound by the pilot's implementation digests;
+# scripts/test_commit_rules.py and scripts/test_hooks.py gain positive and negative cases built by concatenation; the
+# GitHub CI template runs the verification on a Python 3.9 and 3.12 matrix, actions/setup-python pinned by commit SHA;
+# the AGENTS.md template gains a tool-independent Code Review Rules section with a security lens. No entry changes.
+# Version 34 (2026-10-19, PAES-025, the four findings of the Codex adversarial review of PR 228, owner ruling of session
+# 92 and control-room ruling A of session 94): scripts/commit_rules.py widens three of the wider secret forms: the
+# environment assignment also matches spaces around the equals sign and the JSON or YAML forms, a quoted name with a
+# colon or equals separator; the AWS access key id also matches the temporary ASIA prefix; the Bearer form has no
+# minimum token length, any value after an Authorization header or a bare token holding a digit or a token symbol.
+# A kit target with a Python constant whose name ends in KEY, TOKEN, SECRET or PASSWORD, assigned with spaces, is
+# blocked by the hook and the staged scan and must rename it (false blocks accepted, owner ruling of session 92); so
+# scripts/kit.py and scripts/verify_kit.py rename the no-bypass constant to NO_BYPASS_SETTING and scripts/test_hooks.py
+# renames its fixture words, every string value unchanged. scripts/test_commit_rules.py and scripts/test_hooks.py gain
+# positive and negative cases built by concatenation. The PAES workflow pins actions/checkout by the template's commit
+# SHA. No entry changes.
+# Version 35 (2026-10-20, PAES-026, owner ruling of session 93): the kit copy of policies/child-session.md gains the
+# Roles section and the fresh-child chain rule of the 2026-10-20 correction to Decision 0032; no script changes. No
+# entry changes.
+# Version 36 (2026-10-21, PAES-028, brief tasks/paes-028-kit-sandbox-block.json, owner round of session 106): under
+# sandbox: on scripts/kit.py renders the block PAES proved in PAES-029: autoAllowBashIfSandboxed and
+# allowUnsandboxedCommands false, failIfUnavailable true, exactly PAES's three excluded commands (no gh *), the
+# credential denyRead baseline with ~/**/.env, and the backend's domains. Two optional spec fields: sandbox_domains
+# (extra hosts after the backend's) and sandbox_env_read (on drops ~/**/.env), refused outside their values. The
+# review lane proposes the missing booleans and list entries to an older target and removes nothing. PAES's
+# kit-self-check compares its own sandbox block with the kit's rendering. The spec template comment documents both
+# fields. No entry changes.
+# Version 37 and version 38 are unreleased: they exist only on the frozen branch fix/paes-027-bash-read-side-guard at
+# e25d4a4 (the PAES-027 and PAES-030 tokenizer read side, superseded by Decision 0037); no export carries them and the
+# installer's version list names them so that version 39 follows 36.
+# Version 39 (2026-10-24, PAES-032, brief tasks/paes-032-intent-guard-kit-v39.json, Decision 0037 points 1 to 4): the
+# Bash read side of scripts/hooks/pre_tool_secrets_guard.py becomes an intent guard of two fail-closed checks with no
+# lexer, and its docstring names the sandbox denyRead rule as the read boundary; scripts/test_hooks.py holds the 15
+# spellings of the PAES-031 probe as its regression table. Under sandbox: on scripts/kit.py renders the measured denyRead
+# list, the seven entries of version 36 then the probe's globs (28 entries, ~/**/.env counted once); sandbox_env_read: on
+# drops the three .env globs. Under sandbox: off the checklist gains one item and the report one line: secret-file reads
+# by Bash are not guarded on this target. The spec template comment names the two modes. No entry changes.
+# Version 40 (2026-10-26, PAES-038, brief tasks/paes-038-child-context-accounting.json, Decision 0024 strengthened): the
+# kit copy of scripts/test_hooks.py asserts the context guard's agent_id branch, which measures an Agent-tool subagent
+# from <transcript_path minus .jsonl>/subagents/agent-<agent_id>.jsonl and fails open on an agent_id that is not
+# lowercase hex or a path outside the parent transcript's directory, and the subagent relay (stop and hand back, no
+# hand-off file); the guard itself stays PAES-only and skipped in a target. scripts/kit.py adds 40 to its version list.
+# No entry changes.
+# Version 41 (2026-10-27, PAES-037, brief tasks/paes-037-measurement-repair.json, Decision 0035 point 5): the kit copy
+# of policies/child-session.md gives the hand-off close table a fixed PR cell and the metric set of the orchestration
+# audit (tokens, review rounds, findings per round by severity, wall time per round, owner interventions, per pull
+# request). scripts/kit.py adds 41 to its version list. No entry changes.
+# Version 42 (2026-10-27, PAES-039, brief tasks/paes-039-factory-items-3-to-5.json, orchestration audit plan items 3 to 5):
+# the kit copy of policies/child-session.md gains section 2 rule 9 (Second-lane rounds: tensions closed first, root
+# causes carried, one more round at most) and section 5, the Master's cost (open routine, delegation guidance, metrics
+# line, docs carry cadence); its rules 3 and 7 and the kit copy of policies/conform-review.md section 8 put the conform
+# review before the push and the second lane after it, on the pull request. scripts/kit.py adds 42 to its version
+# list. No entry changes.
+# Version 43 (2026-10-30, PAES-044, brief tasks/paes-044-isolation-mode-field.json, Decision 0038 points 1 and 3): the
+# project specification names its isolation mode with the field `isolation`, one of native-sandbox, verified-external
+# and acknowledged-unguarded; `sandbox: on` and `sandbox: off` are read as the first and the third for this one version
+# and refused from kit v44. scripts/kit.py resolves the mode in one place and refuses an absent, unknown or
+# unacknowledged mode before any write; acknowledged-unguarded needs `isolation_acknowledged_by: <name>, <YYYY-MM-DD>`
+# and adds one line to the install checklist, the upgrade report and the session banner. The template names
+# native-sandbox. adapters/isolation-bindings.yaml holds the one row of point 3 and is not a kit copy. scripts/kit.py adds
+# 43 to its version list.
+# Version 44 (2026-11-01, PAES-050, brief tasks/paes-050-context-guard-bounded-fail-closed.json, Decision 0041): the
+# kit copy scripts/test_hooks.py asserts the bounded fail-closed of the context guard for an agent payload. With
+# agent_id present and a transcript that cannot be measured, every write and spawn tool is denied through the JSON
+# output, the reason naming the cause class only; Bash, the read tools and an exempt write are allowed with one stderr
+# line; the root payload keeps fail-open. The guard itself stays PAES-only. scripts/kit.py adds 44 to its version list;
+# no code reads the version to refuse the `sandbox:` alias, so the alias behaviour of version 43 is unchanged.
+# Version 45 (2026-11-05, PAES-053, brief tasks/paes-053-kit-bootstrap-order-check.json): the bootstrap order. A
+# worktree holds only committed files, so scripts/verify_kit.py gains the check kit-files-committed: in an install
+# root every manifest target on disk and the notice must be in HEAD, and a copy the notice does not mark skipped or
+# modified must match HEAD; a template only needs to be committed, since its edits are the maintainer's. A root
+# outside a git work tree fails with a named reason. The install checklist's verification line says the first run
+# fails until the kit files are committed, before the first worktree; policies/worktree-flow.md rule 3 gains the
+# same ordering sentence and names `isolation: native-sandbox` in place of `sandbox: on`. scripts/kit.py adds 45 to
+# its version list.
+# Version 46 (2026-11-07, PAES-062, brief tasks/paes-062-review-sandbox-noise.json, owner ruling 2026-11-07): the kit
+# copy scripts/test_commit_rules.py stops failing inside the Codex review sandbox (adapters/codex-review.sb): its stage
+# helper skips the case when a read of the written file is denied, as the sandbox denies reads of secret-like file
+# names. No check changes. scripts/kit.py adds 46 to its version list. No entry changes.
+# Version 47 (2026-11-08, PAES-065 and PAES-067, briefs tasks/paes-065-kit-spool-allow-write.json and
+# tasks/paes-067-kit-allow-write-ancestors.json, Decision 0042 point 6; supersedes PR 301): one
+# optional spec field, sandbox_allow_write, a list of paths Bash may write outside the checkout. Under native-sandbox
+# scripts/kit.py renders it as filesystem.allowWrite after denyRead, in spec order with duplicates dropped; absent or
+# empty renders no allowWrite key, so every existing target keeps the same bytes. An entry that does not start with ~/
+# or /, holds a `..`, `.` or empty segment, a glob or a control character below 32 or 127, ends in / (so / and ~/
+# too) or is equal to, under or an ancestor of a denyRead directory or ~/.claude in its ~/ or absolute spelling, or
+# is the home directory itself or an ancestor of it such as /Users (isolated review rounds 2 and 3 on PR 301),
+# compared without regard to case; symlinks are not resolved
+# (isolated review round 1 on PR 301), is refused like sandbox_domains.
+# Both sides expand ~ to the rendering user's home and are normalised; a home that is not absolute or is / refuses
+# every entry. The rendered text stays as the spec wrote it. PAES's spec names its spool request directory, so
+# its settings carry the spool permission as a kit rendering. The spec template comment documents the field. The
+# review lane does not propose allowWrite entries to an older target. scripts/kit.py adds 47 to its version list. No
+# entry changes.
+# Version 48 (2026-11-09, PAES-079, brief tasks/paes-079-wp11-succession-guard.json, Decision 0045, owner ruling
+# 2026-11-09): policies/child-session.md rule 3 fixes the successor note path docs/handoffs/SUCCESSOR_<slug>.md with a
+# short template, and the kit copy scripts/test_hooks.py gains the context guard cases for that note above the deny
+# figure and for the 110k child and agent nudge. No check changes. scripts/kit.py adds 48 to its version list. No
+# entry changes.
+# Version 49 (2026-11-11, PAES-093, brief tasks/paes-093-task-contract-squash-aware.json, owner ruling 2026-11-11):
+# the kit copy scripts/task_contract.py finds active briefs squash-aware (a branch whose tip tree matches a main commit
+# the branch does not contain counts as merged), maps a branch to its exact brief before the number-wide match, reads "None." under Open
+# sessions as zero active briefs, and prints its source line on failure too; scripts/test_task_contract.py covers each
+# case. policies/child-session.md rule 3 states the "None." form. No check changes. scripts/kit.py adds 49 to its
+# version list. No entry changes.
+# Version 50 (2026-11-11, PAES-091, brief tasks/paes-091-kit-book-first-edition.json, owner rulings of session 249): the
+# Kit Book, docs/KIT_BOOK.md, the operator guide to a fresh install and the daily flow, joins as a copy, so the kit
+# holds 24 copies. No code or check changes. scripts/kit.py adds 50 to its version list. Entry changes: the book joins.
+# Version 51 (2026-11-14, PAES-098, brief tasks/paes-098-kit-51-fresh-install-and-hand-off.json, Decisions 0049
+# and 0050): the export carries the Apache-2.0 text at LICENSE and a NOTICE at its root, and the notice's licence
+# section names Apache-2.0 (exports shipped before stay MIT); the installer writes HANDOFF.md into the target
+# .gitignore; scripts/kit.py gains the private-content check of the export, which treats the origin slug and a
+# home path as private, and this file and the push-script test carry placeholders for the slug. No entry changes.
+# Version 52 (2026-11-16, PAES-110, brief tasks/paes-110-kit-gitignore-follow-up.json): the installer refuses a report
+# path at the target .gitignore before any write, since it appends the HANDOFF.md rule there; ensure_handoff_ignored
+# refuses a .gitignore that is a symbolic link itself; the origin test scripts/test_kit.py covers both and skips its
+# 101 MiB fixture on a filesystem without sparse files. scripts/kit.py adds 52 to its version list. No entry changes.
+# Version 53 (2026-11-16, PAES-103, brief tasks/paes-103-s2-kit-core.json, stage S2 of Decision 0050, owner rulings
+# of session 282): the kit core. policies/stage-cards.md holds the six stage cards and the writing rules;
+# contracts/role-contracts.yaml holds the reviewer and searcher contracts; scripts/handoff_check.py checks a hand-off's
+# headings, line limit and quoted result; adapters/kit-templates/HANDOFF.md.template ships as a copy at its own path
+# and is never installed as HANDOFF.md;
+# policies/conform-review.md reserves the X prefix for rules a target declares and runs the second review as a fresh
+# session; project private terms load from the gitignored .private-terms, so the export fails without it; the install
+# report shows no absolute path and no `..` segment. scripts/kit.py adds 53 to its version list. Entry changes: the
+# stage cards, the role contracts, the checker, its test and the hand-off template join as copies.
+# Version 54 (2026-11-27, PAES-147, brief tasks/paes-147-s1-retire-push-exclusion.json, findings S1 and S1b, owner
+# ruling 333-8): a security fix ahead of the freeze. The rendered sandbox block carries the baseline
+# `sandbox.excludedCommands: []`, so no command runs unsandboxed: the push-script exclusion of version 15 and the fetch
+# and listing exclusions of version 36 are retired. An upgrade proposes additions only and removes nothing, so the
+# maintainer of a target removes every legacy exclusion by hand until the list is empty: the three entries of version
+# 36 and, in a target installed before version 36, the older `gh *` wildcard. The publish-increment skill template and
+# the specification template say so. scripts/kit.py adds 54 to its version list.
+# No entry changes.
+kit_version: 54
 origin: paes
 entries:
   - role: copy
@@ -178,12 +342,27 @@ entries:
   - role: copy
     source: scripts/test_push_increment.py
     target: scripts/test_push_increment.py
+  - role: copy
+    source: scripts/handoff_check.py
+    target: scripts/handoff_check.py
+  - role: copy
+    source: scripts/test_handoff_check.py
+    target: scripts/test_handoff_check.py
+  - role: copy
+    source: adapters/kit-templates/HANDOFF.md.template
+    target: adapters/kit-templates/HANDOFF.md.template
   - role: optional
     source: adapters/kit-templates/ci/github-verify.yml.template
     target: .github/workflows/verify.yml
   - role: copy
     source: contracts/task-contract.yaml
     target: contracts/task-contract.yaml
+  - role: copy
+    source: contracts/role-contracts.yaml
+    target: contracts/role-contracts.yaml
+  - role: copy
+    source: policies/stage-cards.md
+    target: policies/stage-cards.md
   - role: copy
     source: policies/contribution.md
     target: policies/contribution.md
@@ -193,3 +372,12 @@ entries:
   - role: copy
     source: policies/conform-review.md
     target: policies/conform-review.md
+  - role: copy
+    source: policies/child-session.md
+    target: policies/child-session.md
+  - role: copy
+    source: tasks/TEMPLATE.json
+    target: tasks/TEMPLATE.json
+  - role: copy
+    source: docs/KIT_BOOK.md
+    target: docs/KIT_BOOK.md

@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -25,15 +26,15 @@ EVENT_FEED = REPOSITORY_ROOT / "scripts/hooks/event_feed.py"
 CONTEXT_GUARD = REPOSITORY_ROOT / "scripts/hooks/context_guard.py"
 # The fixtures below must themselves pass the write-time and commit-time guards, so the
 # secret-like words are assembled at runtime instead of appearing as literals in this file.
-WORD_TOKEN = "tok" + "en"
-WORD_PASSWORD = "pass" + "word"
-WORD_API_KEY = "API" + "_KEY"
+TOKEN_WORD = "tok" + "en"
+PASSWORD_WORD = "pass" + "word"
+API_KEY_WORD = "API" + "_KEY"
 MARKER = "synthetic-example-marker"
 KEY_BLOCK_HEADER = "-----BEGIN RSA " + "PRIVATE" + " KEY-----"
 # Secret-bearing file names for the read-side tests, assembled for the same reason.
 NAME_ENV = "." + "env"
 NAME_KEY_GLOB = "*." + "pem"
-NAME_SSH_KEY = "id_" + "rsa"
+SSH_KEY_NAME = "id_" + "rsa"
 NAME_CREDENTIALS = "credent" + "ials"
 
 GIT_ENV = {
@@ -59,6 +60,7 @@ class HookFixture(unittest.TestCase):
         self.root = Path(self._tmp.name).resolve()
         (self.root / "scripts").mkdir()
         shutil.copy(REPOSITORY_ROOT / "scripts/pilot_core.py", self.root / "scripts/pilot_core.py")
+        shutil.copy(REPOSITORY_ROOT / "scripts/commit_rules.py", self.root / "scripts/commit_rules.py")  # kit v33
         (self.root / "AGENTS.md").write_text(
             "| Latest session hand-off and open items | [docs/SESSION_HANDOFF_TEST.md](docs/SESSION_HANDOFF_TEST.md) |\n",
             encoding="utf-8",
@@ -82,6 +84,17 @@ class SessionStartTest(HookFixture):
         self.assertIn("verification: not run at session start", result.stdout)
         self.assertEqual(result.stderr, "")
 
+    def test_banner_names_handoff_md_and_falls_back_to_the_pointer(self) -> None:
+        # Kit v51 (Decision 0049 point 2): HANDOFF.md wins; the kit 50 layout of the fixture keeps its pointer.
+        self.assertIn("hand-off: docs/SESSION_HANDOFF_TEST.md", run_hook(SESSION_START, self.root).stdout)
+        (self.root / "HANDOFF.md").write_text("# Hand-off\n", encoding="utf-8")
+        self.assertIn("hand-off: HANDOFF.md\n", run_hook(SESSION_START, self.root).stdout)
+        (self.root / "HANDOFF.md").unlink()
+        (self.root / "AGENTS.md").write_text("# Guidance\n", encoding="utf-8")
+        result = run_hook(SESSION_START, self.root)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("hand-off: (no HANDOFF.md and no hand-off pointer in AGENTS.md)", result.stdout)
+
     def test_banner_notes_uncommitted_changes(self) -> None:
         (self.root / "new.txt").write_text("x\n", encoding="utf-8")
         result = run_hook(SESSION_START, self.root)
@@ -96,6 +109,45 @@ class SessionStartTest(HookFixture):
         self.assertEqual(len(result.stderr.strip().splitlines()), 1)
         self.assertIn("session banner unavailable", result.stderr)
 
+    # kit v43 (Decision 0038 point 1, PAES-044): the banner names the mode through the kit's one resolver
+    @classmethod
+    def setUpClass(cls) -> None:
+        spec = importlib.util.spec_from_file_location("kit_under_test", REPOSITORY_ROOT / "scripts/kit.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module  # dataclasses resolve their module by name
+        spec.loader.exec_module(module)
+        cls.unguarded_line = module.UNGUARDED_LINE
+
+    def _spec(self, extra: str) -> None:
+        (self.root / "adapters").mkdir(exist_ok=True)
+        (self.root / "adapters/project-spec.yaml").write_text(
+            "spec_version: 1\nproject_name: Temp\nmaintainer: Alex\nreviewer: same as maintainer\nrelease_authority: none\n"
+            "verification_command: python3 scripts/verify_kit.py\nhandoff_pointer: none\nintegration: maintainer pushes\n"
+            "guidance_files:\nlimits:\n" + extra, encoding="utf-8")
+
+    def test_banner_names_the_native_sandbox_mode(self) -> None:
+        self._spec("isolation: native-sandbox\n")
+        result = run_hook(SESSION_START, self.root)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("\nisolation: native-sandbox\n", result.stdout)
+        self.assertNotIn("unguarded mode", result.stdout)
+        self.assertEqual(result.stderr, "")
+
+    def test_banner_names_the_acknowledged_unguarded_mode_and_its_line(self) -> None:
+        self._spec("isolation: acknowledged-unguarded\nisolation_acknowledged_by: Alex, 2026-10-30\n")
+        result = run_hook(SESSION_START, self.root)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("\nisolation: acknowledged-unguarded\n", result.stdout)
+        self.assertEqual([line for line in result.stdout.splitlines() if self.unguarded_line in line],
+                         [f"unguarded mode: {self.unguarded_line}"])
+        self.assertEqual(result.stderr, "")
+
+    def test_banner_prints_no_isolation_line_without_a_spec(self) -> None:
+        result = run_hook(SESSION_START, self.root)
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse([line for line in result.stdout.splitlines() if line.startswith("isolation:")], result.stdout)
+        self.assertNotIn(self.unguarded_line, result.stdout)
+
 
 class SecretsGuardTest(HookFixture):
     def payload(self, tool: str, **tool_input: object) -> str:
@@ -107,7 +159,7 @@ class SecretsGuardTest(HookFixture):
         self.assertEqual(result.stderr, "")
 
     def test_secret_like_write_is_blocked_without_echo(self) -> None:
-        content = f'{WORD_TOKEN} = "{MARKER}"\n'
+        content = f'{TOKEN_WORD} = "{MARKER}"\n'
         result = run_hook(SECRETS_GUARD, self.root, self.payload("Write", file_path="a.py", content=content))
         self.assertEqual(result.returncode, 2)
         self.assertIn("secret-like-assignment", result.stderr)
@@ -115,9 +167,9 @@ class SecretsGuardTest(HookFixture):
         self.assertNotIn(MARKER, result.stdout)
 
     def test_secret_like_edit_and_bash_are_blocked(self) -> None:
-        edit = run_hook(SECRETS_GUARD, self.root, self.payload("Edit", file_path="a.py", old_string="x", new_string=f"{WORD_PASSWORD}: hunter-synthetic"))
+        edit = run_hook(SECRETS_GUARD, self.root, self.payload("Edit", file_path="a.py", old_string="x", new_string=f"{PASSWORD_WORD}: hunter-synthetic"))
         self.assertEqual(edit.returncode, 2)
-        bash = run_hook(SECRETS_GUARD, self.root, self.payload("Bash", command=f"export {WORD_API_KEY}=synthetic-value && ./run"))
+        bash = run_hook(SECRETS_GUARD, self.root, self.payload("Bash", command=f"export {API_KEY_WORD}=synthetic-value && ./run"))
         self.assertEqual(bash.returncode, 2)
         self.assertNotIn("synthetic", bash.stderr)
 
@@ -137,9 +189,49 @@ class SecretsGuardTest(HookFixture):
         self.assertEqual(len(result.stderr.strip().splitlines()), 1)
         self.assertIn("secrets guard skipped", result.stderr)
 
+    def test_wider_forms_are_blocked_without_echo(self) -> None:
+        # kit v33: one positive case per wider form, built by concatenation, and one negative case
+        cases = {
+            "secret-like-environment-assignment": "export OPENAI_API_" + "KEY" + "=" + MARKER,
+            "bearer-authorization-header": "curl -H 'Authorization: Bear" + "er " + MARKER + "-0123456789'",
+            "aws-access-key-id": "AK" + "IA" + "ABCDEFGH" + "IJKLMNOP",
+            "provider-prefixed-key": "gh" + "p_" + "A1" * 18,
+        }
+        # kit v34 (PAES-025): the spaced and JSON assignment forms, the ASIA prefix, a short Bearer token and one on the next line
+        widened = [
+            ("secret-like-environment-assignment", "OPENAI_API_" + "KEY" + " = '" + MARKER + "'"),
+            ("secret-like-environment-assignment", '{"OPENAI_API_' + 'KEY": "' + MARKER + '"}'),
+            # session 96: the v33 no-space form whose value starts with an equals sign
+            ("secret-like-environment-assignment", "export OPENAI_API_" + "KEY" + "=" + "=" + MARKER),
+            ("aws-access-key-id", "AS" + "IA" + "ABCDEFGH" + "IJKLMNOP"),
+            ("bearer-authorization-header", "curl -H 'Authorization: Bear" + "er abc'"),
+            ("bearer-authorization-header", "printf 'Bear" + "er\n" + MARKER + "-0'"),
+        ]
+        for rule, text in widened:
+            result = run_hook(SECRETS_GUARD, self.root, self.payload("Bash", command=text))
+            self.assertEqual(result.returncode, 2, rule)
+            self.assertIn(rule, result.stderr)
+            self.assertNotIn(MARKER, result.stderr)
+        for rule, text in cases.items():
+            result = run_hook(SECRETS_GUARD, self.root, self.payload("Bash", command=text))
+            self.assertEqual(result.returncode, 2, rule)
+            self.assertIn(rule, result.stderr)
+            self.assertNotIn(MARKER, result.stderr)
+        result = run_hook(SECRETS_GUARD, self.root, self.payload("Write", file_path="a.py", content='MAX_RETRIES = 5\nPUBLIC_KEY_PATH: /etc/x\nif DB_' + 'PASS' + 'WORD == other:\n'))
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, "")
+
+    def test_missing_commit_rules_skips_the_wider_forms_only(self) -> None:
+        (self.root / "scripts/commit_rules.py").unlink()
+        wide = run_hook(SECRETS_GUARD, self.root, self.payload("Bash", command="AK" + "IA" + "ABCDEFGH" + "IJKLMNOP"))
+        self.assertEqual(wide.returncode, 0)
+        self.assertEqual(wide.stderr.strip().splitlines(), ["secrets guard: wider patterns skipped: ModuleNotFoundError"])
+        pilot = run_hook(SECRETS_GUARD, self.root, self.payload("Write", file_path="a", content=f'{TOKEN_WORD} = "x"'))
+        self.assertEqual(pilot.returncode, 2)
+
     def test_missing_pilot_core_fails_open(self) -> None:
         (self.root / "scripts/pilot_core.py").unlink()
-        result = run_hook(SECRETS_GUARD, self.root, self.payload("Write", file_path="a", content=f'{WORD_TOKEN} = "x"'))
+        result = run_hook(SECRETS_GUARD, self.root, self.payload("Write", file_path="a", content=f'{TOKEN_WORD} = "x"'))
         self.assertEqual(result.returncode, 0)
         self.assertIn("secrets guard skipped", result.stderr)
 
@@ -179,7 +271,7 @@ class ReadSideGuardTest(HookFixture):
         self.assert_blocked_without_echo(result, glob)
 
     def test_glob_pattern_reaching_ssh_keys_is_blocked(self) -> None:
-        pattern = "**/" + NAME_SSH_KEY + "*"
+        pattern = "**/" + SSH_KEY_NAME + "*"
         result = run_hook(SECRETS_GUARD, self.root, self.payload("Glob", pattern=pattern))
         self.assert_blocked_without_echo(result, pattern)
 
@@ -219,7 +311,7 @@ class ReadSideGuardTest(HookFixture):
         # against the secret names, never deleted; placeholder copies stay readable.
         example = NAME_ENV + ".example"
         blocked_values = ("id_*", "*.p?m", example + "*", NAME_ENV + "*", NAME_KEY_GLOB, "sec" + "rets.*",
-                          NAME_SSH_KEY, "server." + NAME_KEY_GLOB[2:], example + ".production",
+                          SSH_KEY_NAME, "server." + NAME_KEY_GLOB[2:], example + ".production",
                           "*." + "key", "**/id_*", NAME_CREDENTIALS + ".*")
         # generic searches: a pattern that also reaches an ordinary project file is not aimed at secrets
         allowed_values = (example, NAME_ENV + ".sample", NAME_ENV + ".template", NAME_ENV + ".dist",
@@ -274,6 +366,212 @@ class ReadSideGuardTest(HookFixture):
         self.assertEqual(len(result.stderr.strip().splitlines()), 1)
         self.assertIn("secrets guard skipped", result.stderr)
         self.assertNotIn(NAME_ENV, result.stderr)
+
+
+# Decision 0037 point 4: the regression table of the Bash read side, the 15 spellings of SPELLINGS in
+# scripts/probe_denyread.py (review rounds 3 to 8 of PAES-027 and PAES-030). Each row: id, derived-name suffix, command
+# template with {f} for the file name, the rules expected for NAME_ENV, and whether the block is an accepted false block.
+PATH_RULE, SHELL_RULE = "secret-bearing-path", "unparsed-shell-read"
+EXAMPLE = ".exam" + "ple"
+SPELLING_TABLE = (
+    ("R3", "", "printf '%s' \"$(cat {f})\"", {PATH_RULE}, False),
+    ("R4-P1", "", "# don't read config\ncat {f}\n# don't print it", {PATH_RULE}, False),
+    ("R4-P2a", EXAMPLE + ";local", "cat '{f}'", {PATH_RULE}, False),
+    ("R4-P2b", "", "git commit -m 'fix: document $(cat {f})'", {PATH_RULE}, True),
+    ("R5-1", "", "printf '%s' \"$(# don't\ncat {f}\n# don't\n)\"", {PATH_RULE}, False),
+    ("R5-2", "", "cat <<'EOF'\nit's fine\nEOF\ncat {f}\n# it's fine", {PATH_RULE}, False),
+    ("R5-3", EXAMPLE + ";local", "curl --config='{f}'", {PATH_RULE}, False),
+    ("R6a", EXAMPLE + "=local", "cat {f}", {PATH_RULE}, False),
+    ("R6b", EXAMPLE + ":local", "cat {f}", {PATH_RULE}, False),
+    ("R7-F1", "", "echo \"$\\\n(cat {f})\"", {PATH_RULE}, False),
+    ("R7-F2", "", "cat <<EOF\nEO\\\nF\ncat {f}\nEOF\n", {PATH_RULE}, False),
+    ("R7-F3", "", "cat <<$(printf E)\n$(printf E)\ncat {f}\n\n", {PATH_RULE, SHELL_RULE}, False),
+    ("R7-F4", "", "cat <<EOF''\n$(cat {f})\nEOF\n", {PATH_RULE, SHELL_RULE}, True),
+    ("R8-F1", "", "echo \"`cat \\\"{f}\\\"`\"", {SHELL_RULE}, False),
+    ("R8-F2", "", ": <<$'E\\117F'\nEOF\ncat {f}\nexit 0\nE\\117F\n", {PATH_RULE, SHELL_RULE}, False),
+)
+
+
+def load_secrets_guard():
+    spec = importlib.util.spec_from_file_location("secrets_guard_under_test", SECRETS_GUARD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class BashReadSideTest(HookFixture):
+    """Decision 0037 point 4: the Bash read side is an intent guard of two checks, both fail closed, no lexer."""
+
+    def bash(self, command: str) -> subprocess.CompletedProcess[str]:
+        return run_hook(SECRETS_GUARD, self.root, json.dumps({"tool_name": "Bash", "tool_input": {"command": command}}))
+
+    def test_regression_table_blocks_every_spelling_with_its_rule(self) -> None:
+        self.assertEqual(len(SPELLING_TABLE), 15)
+        self.assertEqual([row[0] for row in SPELLING_TABLE if row[4]], ["R4-P2b", "R7-F4"])  # accepted false blocks
+        for sid, suffix, template, rules, _ in SPELLING_TABLE:
+            with self.subTest(sid):
+                result = self.bash(template.replace("{f}", NAME_ENV + suffix))
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual({rule for rule in (PATH_RULE, SHELL_RULE) if rule in result.stderr}, rules)
+                self.assertNotIn(NAME_ENV, result.stderr)
+
+    def test_every_secret_name_is_blocked_in_every_spelling(self) -> None:
+        guard = load_secrets_guard()
+        for name in guard.REPRESENTATIVE_SECRET_NAMES:
+            for sid, suffix, template, _, _ in SPELLING_TABLE:
+                if guard.is_secret_name(name + suffix):  # a derived name the hook does not class is owed no block
+                    with self.subTest(sid=sid, name=name):
+                        self.assertTrue(guard.shell_read_rules(template.replace("{f}", name + suffix)))
+
+    def test_unparsed_forms_block_with_the_shell_rule(self) -> None:
+        for command in ("echo $'a\\x41'", "echo `date`", "cat <<$(printf E)\nE\n", "cat <<- EOF\nx\nEOF",
+                        "ev" + "al \"$x\"", "e\\v" + "al x", "python3 -c 'print(1)'", "python -c x", "bash -c x",
+                        "/bin/sh -c x", "zsh -c x", "bash -lc x", "py''thon3 -c x"):
+            with self.subTest(command=command):
+                result = self.bash(command)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(SHELL_RULE, result.stderr)
+                self.assertNotIn(PATH_RULE, result.stderr)
+
+    def test_interpreter_options_before_c_still_block(self) -> None:
+        for command in ("python3 -W x -c 'print(1)'", "python3 -I -c 'print(1)'", "sh -ec x", "python3.12 -c x",
+                        "bash -o pipefail -c x", "bash --norc -c x"):
+            with self.subTest(command=command):
+                result = self.bash(command)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(SHELL_RULE, result.stderr)
+
+    def test_interpreter_options_without_c_pass(self) -> None:
+        for command in ("python3 -m unittest scripts.test_hooks", "python3 -I scripts/x.py", "python3 -W ignore scripts/x.py"):
+            with self.subTest(command=command):
+                result = self.bash(command)
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(result.stderr, "")
+
+    def test_c_inside_a_short_flag_word_or_with_an_attached_argument_blocks(self) -> None:
+        for command in ("bash -ce 'cat x'", "python3 -c'print(1)'", "sh -cx 'ls'", "bash -xce x", "zsh -c\"ls\""):
+            with self.subTest(command=command):
+                result = self.bash(command)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(SHELL_RULE, result.stderr)
+
+    def test_a_space_held_inside_quotes_or_escaped_does_not_split_a_name(self) -> None:
+        name = NAME_ENV + EXAMPLE + " local"
+        for command in (f"cat '{name}'", f"cat \"{name}\"", "cat " + name.replace(" ", "\\ "), f"cat 'dir/{name}'",
+                        f"cat {NAME_ENV}{EXAMPLE}\" local\"", f"cat \"{NAME_ENV}{EXAMPLE}\"\" local\""):
+            with self.subTest(command=command):
+                result = self.bash(command)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(PATH_RULE, result.stderr)
+                self.assertNotIn(SHELL_RULE, result.stderr)
+                self.assertNotIn(NAME_ENV, result.stderr)
+
+    def test_spaced_word_controls_pass(self) -> None:
+        for command in ("./run.sh -c x", "git commit -m \"two words\"", f"cat {NAME_ENV}{EXAMPLE}", "git status",
+                        "cat 'notes file.txt'", "ls dir\\ name"):
+            with self.subTest(command=command):
+                result = self.bash(command)
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(result.stderr, "")
+
+    def test_spaced_word_checks_stay_linear_on_a_long_command(self) -> None:
+        guard = load_secrets_guard()
+        for command in ("x" * 20000, "'x" * 10000, "'" + "a " * 20000, "a\\ " * 10000):
+            with self.subTest(length=len(command)):
+                started = time.monotonic()
+                guard.shell_read_rules(command)
+                self.assertLess(time.monotonic() - started, 1.0)
+
+    def test_option_runs_before_c_stay_fast(self) -> None:
+        guard = load_secrets_guard()  # review round 2 F3: +o read as an option and as an -o argument backtracked
+        for n in (40, 400):
+            for command in ("echo 'bash " + "+o " * n + "'", "echo 'python3 " + "-W " * n + "'"):
+                with self.subTest(n=n, command=command[:14]):
+                    started = time.monotonic()
+                    guard.shell_read_rules(command)
+                    self.assertLess(time.monotonic() - started, 1.0)
+        for command in ("bash -o pipefail -c x", "bash +o x -c x", "sh -ec x", "bash --norc -c x", "python3 -W x -c y"):
+            with self.subTest(command=command):
+                self.assertEqual(guard.shell_read_rules(command), [SHELL_RULE])
+        self.assertEqual(guard.shell_read_rules("./run.sh -c x"), [])
+
+    def test_a_word_dense_with_operators_blocks_fast_with_the_shell_rule(self) -> None:
+        guard = load_secrets_guard()  # review round 2 F4: one suffix per operator grew quadratic in a long word
+        started = time.monotonic()
+        self.assertEqual(guard.shell_read_rules("echo " + "x;" * 16000), [SHELL_RULE])
+        self.assertLess(time.monotonic() - started, 1.0)
+
+    def test_operator_bound_keeps_the_suffix_test_up_to_the_bound(self) -> None:
+        guard = load_secrets_guard()
+        self.assertEqual(guard.MAX_WORD_OPERATORS, 64)
+        # Exactly 64 operators: the name after the last one, and a placeholder glued to the last one, which only the
+        # suffix from the 63rd operator reads as the secret name it is.
+        for command in ("echo " + "x;" * 63 + "x;'" + NAME_ENV + "'", "echo " + "x;" * 63 + NAME_ENV + EXAMPLE + ";x"):
+            with self.subTest(command=command[-20:]):
+                result = self.bash(command)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(PATH_RULE, result.stderr)
+                self.assertNotIn(SHELL_RULE, result.stderr)
+                self.assertNotIn(NAME_ENV, result.stderr)
+        result = self.bash("echo " + "x;" * 10)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, "")
+
+    def test_interpreter_names_as_option_arguments_block_fast_with_the_shell_rule(self) -> None:
+        guard = load_secrets_guard()  # review round 3: each name restarted a scan that ran through every later name
+        commands = ["printf '%s' 'bash " + "-o bash " * n + "'" for n in (4000, 8000)]
+        for command in commands + ["echo 'python3 " + "-W python3 " * 4000 + "'"]:
+            with self.subTest(command=command[:20], length=len(command)):
+                started = time.monotonic()
+                self.assertEqual(guard.shell_read_rules(command), [SHELL_RULE])
+                self.assertLess(time.monotonic() - started, 1.0)
+
+    def test_interpreter_name_bound_blocks_above_the_bound_only(self) -> None:
+        guard = load_secrets_guard()
+        self.assertEqual(guard.MAX_INTERPRETER_NAMES, 64)
+        for command in ("echo 'bash " + "-o bash " * 63 + "'", "echo " + "python3 " * 64):  # exactly 64 names
+            with self.subTest(command=command[:14]):
+                result = self.bash(command)
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(result.stderr, "")
+        for command in ("echo 'bash " + "-o bash " * 64 + "'", "echo " + "python3 " * 65):  # 65 names
+            with self.subTest(command=command[:14]):
+                result = self.bash(command)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(SHELL_RULE, result.stderr)
+                self.assertNotIn(PATH_RULE, result.stderr)
+
+    def test_arithmetic_shift_is_an_accepted_false_block(self) -> None:
+        result = self.bash("echo $((1<<2))")  # accepted false block: the shift reads as a heredoc, no lexer to tell
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(SHELL_RULE, result.stderr)
+
+    def test_quoting_does_not_hide_a_name(self) -> None:
+        for command in (f"cat $'{NAME_ENV}'", f"cat {NAME_ENV[:2]}\\\n{NAME_ENV[2:]}", f"cat \"{NAME_ENV[:2]}\"'{NAME_ENV[2:]}'",
+                        f"cat ~/.ssh/{SSH_KEY_NAME}", f"cp {NAME_CREDENTIALS} x"):
+            with self.subTest(command=command):
+                result = self.bash(command)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(PATH_RULE, result.stderr)
+
+    def test_negatives_pass(self) -> None:
+        for command in ("cat <<'EOF'\nplain text\nEOF", "cat <<EOF\nplain\nEOF", f"cat {NAME_ENV}{EXAMPLE}", "git status",
+                        "python3 scripts/verify_repository.py", "python3 -m unittest scripts.test_hooks", "./run.sh -c x",
+                        "git commit -m \"$(cat <<'EOF'\nsubject\nEOF\n)\"", "cat <<< text"):
+            with self.subTest(command=command):
+                result = self.bash(command)
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(result.stderr, "")
+
+    def test_checks_fail_closed_on_an_internal_error(self) -> None:
+        guard = load_secrets_guard()
+        guard.is_secret_name = None  # any exception inside the checks
+        self.assertEqual(guard.shell_read_rules("ls"), [SHELL_RULE])
+
+    def test_non_string_command_keeps_the_existing_outcome(self) -> None:
+        result = run_hook(SECRETS_GUARD, self.root, json.dumps({"tool_name": "Bash", "tool_input": {"command": 3}}))
+        self.assertEqual(result.returncode, 0)
 
 
 LEAK = "leak" + "-planted-value"  # lower case: a URL host is folded by the parser
@@ -664,8 +962,8 @@ class ContextGuardTest(HookFixture):
         return self.transcript({"input_tokens": 10, "cache_read_input_tokens": total - 1010, "cache_creation_input_tokens": 1000})
 
     def guard(self, transcript: Path | None, tool: str, tool_input: dict | None = None,
-              cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
-        payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input or {}}
+              cwd: Path | None = None, extra: dict | None = None) -> subprocess.CompletedProcess[str]:
+        payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input or {}, **(extra or {})}
         if transcript is not None:
             payload["transcript_path"] = str(transcript)
         if cwd is not None:
@@ -685,12 +983,12 @@ class ContextGuardTest(HookFixture):
 
     def test_sum_is_taken_from_the_last_assistant_usage_and_below_warn_prints_nothing(self) -> None:
         early = {"input_tokens": 350_000, "cache_read_input_tokens": 50_000, "cache_creation_input_tokens": 1}
-        last = {"input_tokens": 3, "cache_read_input_tokens": 280_000, "cache_creation_input_tokens": 19_000, "output_tokens": 999_999}
+        last = {"input_tokens": 3, "cache_read_input_tokens": 100_000, "cache_creation_input_tokens": 19_000, "output_tokens": 999_999}
         result = self.guard(self.transcript(early, last), "Write", {"file_path": "README.md"})
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
-        last["cache_creation_input_tokens"] = 20_000  # 300,003: now above the warning, and the figure is the last sum
+        last["cache_creation_input_tokens"] = 20_000  # 120,003: now above the warning, and the figure is the last sum
         output = self.decision(self.guard(self.transcript(early, last), "Read", {"file_path": "README.md"}))
-        self.assertIn("300,003 tokens", output["additionalContext"])
+        self.assertIn("120,003 tokens", output["additionalContext"])
 
     def test_top_level_usage_is_accepted(self) -> None:
         path = self.root / "transcript.jsonl"
@@ -700,21 +998,21 @@ class ContextGuardTest(HookFixture):
     def test_above_warn_returns_additional_context_with_the_figure(self) -> None:
         for tool in self.DENIED + ("Bash", "Read"):
             with self.subTest(tool=tool):
-                output = self.decision(self.guard(self.window(310_500), tool, self.input_for(tool, "src/app.py")))
+                output = self.decision(self.guard(self.window(130_500), tool, self.input_for(tool, "src/app.py")))
                 self.assertNotIn("permissionDecision", output)
-                self.assertIn("context guard: 310,500 tokens in the window, above 300,000", output["additionalContext"])
+                self.assertIn("context guard: 130,500 tokens in the window, above 120,000", output["additionalContext"])
                 self.assertIn("Decision 0024", output["additionalContext"])
-                self.assertIn("Decision 0027", output["additionalContext"])
+                self.assertIn("Decision 0032", output["additionalContext"])
 
     def test_the_old_figures_pass_and_just_below_hard_only_warns(self) -> None:
-        # Decision 0027: 110,000 and 150,000, the figures of the 200,000 window, are now below the warning.
-        for total in (110_000, 150_000, 299_999):
+        # Decision 0032: the control room's former figures of Decision 0027 are gone; 119,999 is quiet, 139,999 only warns.
+        for total in (110_000, 119_999):
             with self.subTest(total=total):
                 result = self.guard(self.window(total), "Write", {"file_path": "src/app.py"})
                 self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
-        output = self.decision(self.guard(self.window(399_999), "Write", {"file_path": "src/app.py"}))
+        output = self.decision(self.guard(self.window(139_999), "Write", {"file_path": "src/app.py"}))
         self.assertNotIn("permissionDecision", output)
-        self.assertIn("399,999 tokens in the window, above 300,000", output["additionalContext"])
+        self.assertIn("139,999 tokens in the window, above 120,000", output["additionalContext"])
 
     def test_above_hard_denies_write_and_spawn_tools_only(self) -> None:
         transcript = self.window(410_000)
@@ -722,9 +1020,9 @@ class ContextGuardTest(HookFixture):
             with self.subTest(tool=tool):
                 output = self.decision(self.guard(transcript, tool, self.input_for(tool, "src/app.py")))
                 self.assertEqual(output["permissionDecision"], "deny")
-                self.assertIn("410,000 tokens in the window, above 400,000", output["permissionDecisionReason"])
+                self.assertIn("410,000 tokens in the window, above 140,000", output["permissionDecisionReason"])
                 self.assertIn("python3 scripts/push_increment.py", output["permissionDecisionReason"])
-                self.assertIn("Decision 0027", output["permissionDecisionReason"])
+                self.assertIn("Decision 0032", output["permissionDecisionReason"])
         for tool, tool_input in (("Bash", {"command": "python3 scripts/verify_repository.py"}), ("Read", {"file_path": "src/app.py"})):
             with self.subTest(tool=tool):
                 output = self.decision(self.guard(transcript, tool, tool_input))
@@ -733,7 +1031,7 @@ class ContextGuardTest(HookFixture):
 
     def test_above_hard_the_handoff_agents_md_and_a_brief_stay_writable_and_agent_does_not(self) -> None:
         transcript = self.window(450_000)
-        for relative in ("docs/SESSION_HANDOFF_2026-10-07_X.md", "AGENTS.md", "tasks/x.json"):
+        for relative in ("HANDOFF.md", "docs/SESSION_HANDOFF_2026-10-07_X.md", "AGENTS.md", "tasks/x.json"):
             for target in (relative, str(self.root / relative)):
                 for tool in ("Write", "Edit", "MultiEdit"):
                     with self.subTest(target=target, tool=tool):
@@ -741,7 +1039,8 @@ class ContextGuardTest(HookFixture):
                         self.assertNotIn("permissionDecision", output)
                         self.assertIn("450,000 tokens", output["additionalContext"])
         for target in ("docs/SESSION_HANDOFF_X.txt", "docs/old/SESSION_HANDOFF_X.md", "tasks/sub/x.json", "sub/AGENTS.md",
-                       "../AGENTS.md", "/elsewhere/AGENTS.md", "tasks/x.json.bak"):
+                       "../AGENTS.md", "/elsewhere/AGENTS.md", "tasks/x.json.bak", "docs/HANDOFF.md", "sub/HANDOFF.md",
+                       "HANDOFF.md.bak", "../HANDOFF.md"):
             with self.subTest(target=target):
                 self.assertEqual(self.decision(self.guard(transcript, "Write", {"file_path": target}))["permissionDecision"], "deny")
         agent = self.decision(self.guard(transcript, "Agent", {"file_path": "AGENTS.md", "prompt": "x"}))
@@ -766,37 +1065,94 @@ class ContextGuardTest(HookFixture):
             with self.subTest(target=target):
                 self.assertNotIn("permissionDecision", self.decision(self.guard(transcript, "Edit", {"file_path": target})))
 
+    def test_handoff_md_is_exempt_whether_absent_or_present_and_a_link_is_judged_by_its_target(self) -> None:
+        # PAES-098 (Decision 0049 point 2): the current hand-off HANDOFF.md at the checkout root stays writable above
+        # the hard figure, both when it does not exist yet and when it does; a symbolic link of that name is not.
+        transcript = self.window(410_000)
+        self.assertFalse((self.root / "HANDOFF.md").exists())
+        for target in ("HANDOFF.md", str(self.root / "HANDOFF.md")):
+            with self.subTest(target=target, state="missing"):
+                self.assertNotIn("permissionDecision", self.decision(self.guard(transcript, "Write", {"file_path": target})))
+        (self.root / "HANDOFF.md").write_text("# Hand-off\n", encoding="utf-8")
+        with self.subTest(state="present"):
+            self.assertNotIn("permissionDecision", self.decision(self.guard(transcript, "Edit", {"file_path": "HANDOFF.md"})))
+        (self.root / "HANDOFF.md").unlink()
+        (self.root / "scripts/x.py").write_text("x = 1\n", encoding="utf-8")
+        (self.root / "HANDOFF.md").symlink_to(self.root / "scripts/x.py")
+        with self.subTest(state="link"):
+            self.assertEqual(self.decision(self.guard(transcript, "Write", {"file_path": "HANDOFF.md"}))["permissionDecision"], "deny")
+
     def child(self, *parts: str) -> Path:
         checkout = self.root.joinpath(".claude", "worktrees", "slug", *parts)
         checkout.mkdir(parents=True)
         return checkout
 
-    def test_a_child_checkout_keeps_the_0024_figures(self) -> None:
-        # Decision 0027 correction: a session whose cwd is under .claude/worktrees/ is a child; it warns at 110,000
-        # and denies at 150,000, while the control room (the fixture root) only reaches its warning at 300,000.
+    def test_a_child_checkout_has_the_same_figures_and_its_own_relay(self) -> None:
+        # Decision 0032: a session whose cwd is under .claude/worktrees/ is a child; like the control room it warns at
+        # 120,000 and denies at 140,000, and its deny reason names the child's relay. Below 120,000 it has the 110,000
+        # nudge of Decision 0045 (test_a_worker_is_nudged_at_110000_and_the_control_room_is_not), so 109,999 is quiet.
         child = self.child()
         quiet = self.guard(self.window(109_999), "Write", {"file_path": "src/app.py"}, cwd=child)
         self.assertEqual((quiet.returncode, quiet.stdout, quiet.stderr), (0, "", ""))
-        warned = self.decision(self.guard(self.window(120_500), "Write", {"file_path": "src/app.py"}, cwd=child))
+        warned = self.decision(self.guard(self.window(120_000), "Write", {"file_path": "src/app.py"}, cwd=child))
         self.assertNotIn("permissionDecision", warned)
-        self.assertIn("120,500 tokens in the window, above 110,000 for a child session", warned["additionalContext"])
+        self.assertIn("120,000 tokens in the window, above 120,000 for a child session", warned["additionalContext"])
+        allowed = self.decision(self.guard(self.window(139_999), "Write", {"file_path": "src/app.py"}, cwd=child))
+        self.assertNotIn("permissionDecision", allowed)
+        self.assertIn("139,999 tokens in the window, above 120,000 for a child session", allowed["additionalContext"])
         for tool in self.DENIED:
             with self.subTest(tool=tool):
-                output = self.decision(self.guard(self.window(160_000), tool, self.input_for(tool, "src/app.py"), cwd=child))
+                output = self.decision(self.guard(self.window(140_000), tool, self.input_for(tool, "src/app.py"), cwd=child))
                 self.assertEqual(output["permissionDecision"], "deny")
                 reason = output["permissionDecisionReason"]
-                self.assertIn("160,000 tokens in the window, above 150,000 for a child session", reason)
+                self.assertIn("140,000 tokens in the window, above 140,000 for a child session", reason)
                 self.assertIn("start_session", reason)
                 self.assertIn("never a fork", reason)
                 self.assertIn("control room", reason)
-        control = self.guard(self.window(160_000), "Write", {"file_path": "src/app.py"}, cwd=self.root)
-        self.assertEqual((control.returncode, control.stdout, control.stderr), (0, "", ""))
 
-    def test_the_control_room_figures_name_the_role(self) -> None:
-        warned = self.decision(self.guard(self.window(310_500), "Write", {"file_path": "src/app.py"}, cwd=self.root))
-        self.assertIn("above 300,000 for the control room", warned["additionalContext"])
-        denied = self.decision(self.guard(self.window(410_000), "Write", {"file_path": "src/app.py"}, cwd=self.root))
-        self.assertIn("above 400,000 for the control room", denied["permissionDecisionReason"])
+    def test_the_control_room_has_the_same_figures_and_names_its_role(self) -> None:
+        # Decision 0032: the control room no longer has figures of its own; 300,000 and 400,000 are retired.
+        quiet = self.guard(self.window(119_999), "Write", {"file_path": "src/app.py"}, cwd=self.root)
+        self.assertEqual((quiet.returncode, quiet.stdout, quiet.stderr), (0, "", ""))
+        warned = self.decision(self.guard(self.window(120_000), "Write", {"file_path": "src/app.py"}, cwd=self.root))
+        self.assertNotIn("permissionDecision", warned)
+        self.assertIn("above 120,000 for the control room", warned["additionalContext"])
+        allowed = self.decision(self.guard(self.window(139_999), "Write", {"file_path": "src/app.py"}, cwd=self.root))
+        self.assertNotIn("permissionDecision", allowed)
+        denied = self.decision(self.guard(self.window(140_000), "Write", {"file_path": "src/app.py"}, cwd=self.root))
+        self.assertEqual(denied["permissionDecision"], "deny")
+        self.assertIn("above 140,000 for the control room", denied["permissionDecisionReason"])
+        self.assertIn("python3 scripts/push_increment.py", denied["permissionDecisionReason"])
+
+    def test_a_worker_is_nudged_at_110000_and_the_control_room_is_not(self) -> None:
+        # PAES-079 (Decision 0045 point 1): a child session and an Agent-tool subagent get additionalContext at or above
+        # 110,000 and below 120,000; it denies nothing, and the control room stays quiet until 120,000.
+        child = self.child()
+        workers = {"a child session": ({"cwd": child}, "prepare the successor note docs/handoffs/SUCCESSOR_<slug>.md"),
+                   "an Agent-tool subagent": ({"extra": {"agent_id": self.AGENT}}, "prepare to hand back")}
+        for role, (where, instruction) in workers.items():
+            for tool in self.DENIED + ("Bash", "Read"):
+                with self.subTest(role=role, tool=tool):
+                    quiet = self.guard(self.parent_and_subagent(109_999, 109_999), tool,
+                                       self.input_for(tool, "src/app.py"), **where)
+                    self.assertEqual((quiet.returncode, quiet.stdout, quiet.stderr), (0, "", ""))
+                    for total in (110_000, 119_999):
+                        output = self.decision(self.guard(self.parent_and_subagent(total, total), tool,
+                                                          self.input_for(tool, "src/app.py"), **where))
+                        self.assertNotIn("permissionDecision", output)
+                        context = output["additionalContext"]
+                        self.assertIn(f"context guard: {total:,} tokens in the window, above 110,000 for {role}", context)
+                        self.assertIn(instruction, context)
+                        self.assertIn("Decision 0045", context)
+                    warned = self.decision(self.guard(self.parent_and_subagent(120_000, 120_000), tool,
+                                                      self.input_for(tool, "src/app.py"), **where))
+                    self.assertIn(f"above 120,000 for {role}", warned["additionalContext"])
+                    self.assertNotIn("Decision 0045", warned["additionalContext"])
+        for total in (110_000, 119_999):
+            for cwd in (self.root, None):
+                with self.subTest(control=cwd, total=total):
+                    quiet = self.guard(self.window(total), "Write", {"file_path": "src/app.py"}, cwd=cwd)
+                    self.assertEqual((quiet.returncode, quiet.stdout, quiet.stderr), (0, "", ""))
 
     def test_the_role_is_read_from_whole_path_components(self) -> None:
         transcript = self.window(160_000)
@@ -804,29 +1160,83 @@ class ContextGuardTest(HookFixture):
             with self.subTest(child=parts):
                 cwd = self.child(*parts) if parts else self.root / ".claude/worktrees/slug"
                 cwd.mkdir(parents=True, exist_ok=True)
-                self.assertEqual(self.decision(self.guard(transcript, "Write", {"file_path": "x.py"}, cwd=cwd))["permissionDecision"], "deny")
+                reason = self.decision(self.guard(transcript, "Write", {"file_path": "x.py"}, cwd=cwd))["permissionDecisionReason"]
+                self.assertIn("for a child session", reason)
         for relative in (".claude/worktrees", "x.claude/worktrees/slug", ".claude/worktrees-old/slug", "claude/worktrees/slug"):
             with self.subTest(control=relative):
                 cwd = self.root / relative
                 cwd.mkdir(parents=True, exist_ok=True)
-                result = self.guard(transcript, "Write", {"file_path": "x.py"}, cwd=cwd)
-                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+                reason = self.decision(self.guard(transcript, "Write", {"file_path": "x.py"}, cwd=cwd))["permissionDecisionReason"]
+                self.assertIn("for the control room", reason)
         for cwd in ("", "relative/.claude/worktrees/slug"):  # not an absolute path: the project directory decides
             with self.subTest(cwd=cwd):
                 payload = {"tool_name": "Write", "tool_input": {"file_path": "x.py"}, "transcript_path": str(transcript), "cwd": cwd}
                 result = run_hook(CONTEXT_GUARD, self.root, json.dumps(payload))
-                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+                self.assertIn("for the control room", self.decision(result)["permissionDecisionReason"])
 
     def test_a_child_at_its_hard_limit_writes_its_own_hand_off_and_brief(self) -> None:
         child = self.child()
         transcript = self.window(160_000)
-        for relative in ("docs/SESSION_HANDOFF_2026-10-10_X.md", "AGENTS.md", "tasks/x.json"):
+        for relative in ("HANDOFF.md", "docs/SESSION_HANDOFF_2026-10-10_X.md", "AGENTS.md", "tasks/x.json"):
             for target in (relative, str(child / relative)):
                 with self.subTest(target=target):
                     self.assertNotIn("permissionDecision", self.decision(self.guard(transcript, "Write", {"file_path": target}, cwd=child)))
-        for target in (str(self.root / "AGENTS.md"), str(child / "src/app.py")):  # the primary checkout is outside the child
+        for target in (str(child / "src/app.py"), str(self.root / "src/app.py")):
             with self.subTest(target=target):
                 self.assertEqual(self.decision(self.guard(transcript, "Write", {"file_path": target}, cwd=child))["permissionDecision"], "deny")
+
+    def test_a_child_cwd_at_its_hard_limit_writes_the_hand_off_under_the_primary_checkout(self) -> None:
+        # PAES-042: a session classed as a child from its cwd still writes its hand-off, AGENTS.md or a brief to main.
+        child = self.child("sub")
+        transcript = self.window(140_544)
+        for relative in ("HANDOFF.md", "docs/handoffs/x.md", "docs/SESSION_HANDOFF_2026-10-28_X.md", "AGENTS.md", "tasks/x.json"):
+            for tool in ("Write", "Edit"):
+                with self.subTest(target=relative, tool=tool):
+                    output = self.decision(self.guard(transcript, tool, {"file_path": str(self.root / relative)}, cwd=child))
+                    self.assertNotIn("permissionDecision", output)
+                    self.assertIn("140,544 tokens", output["additionalContext"])
+
+    def test_a_non_exempt_path_under_either_checkout_is_still_denied_from_a_child_cwd(self) -> None:
+        child = self.child()
+        transcript = self.window(140_000)
+        outside = Path(self._tmp.name + "-outside-root.md")
+        self.addCleanup(lambda: outside.unlink(missing_ok=True))
+        outside.write_text("outside\n", encoding="utf-8")
+        (self.root / "docs/handoffs").mkdir(parents=True)
+        (self.root / "docs/handoffs/link.md").symlink_to(outside)
+        (self.root / "tasks").mkdir()
+        (self.root / "tasks/brief.json").symlink_to(self.root / "scripts/pilot_core.py")
+        for checkout in (self.root, child):
+            for relative in ("src/app.py", "docs/handoffs/sub/x.md", "docs/handoffs/x.txt", "sub/AGENTS.md", "tasks/sub/x.json"):
+                with self.subTest(checkout=checkout, target=relative):
+                    output = self.decision(self.guard(transcript, "Write", {"file_path": str(checkout / relative)}, cwd=child))
+                    self.assertEqual(output["permissionDecision"], "deny")
+                    self.assertIn("for a child session", output["permissionDecisionReason"])
+        for target in (str(self.root / "docs/handoffs/link.md"), str(self.root / "tasks/brief.json"),
+                       "../AGENTS.md", "../../../../AGENTS.md", str(self.root.parent / "AGENTS.md")):
+            with self.subTest(target=target):
+                self.assertEqual(self.decision(self.guard(transcript, "Write", {"file_path": target}, cwd=child))["permissionDecision"], "deny")
+
+    def test_a_child_above_its_hard_limit_writes_its_successor_note_and_nothing_else(self) -> None:
+        # PAES-079 (WP11 P1): policies/child-session.md rule 3 fixes the successor note at
+        # docs/handoffs/SUCCESSOR_<slug>.md in the child's worktree; in session 230 a note written elsewhere was denied.
+        child = self.child()
+        for total in (140_000, 152_000):
+            transcript = self.window(total)
+            for target in ("docs/handoffs/SUCCESSOR_paes-079.md", str(child / "docs/handoffs/SUCCESSOR_paes-079.md")):
+                for tool in ("Write", "Edit"):
+                    with self.subTest(total=total, target=target, tool=tool):
+                        output = self.decision(self.guard(transcript, tool, {"file_path": target, "content": "x"}, cwd=child))
+                        self.assertNotIn("permissionDecision", output)
+                        self.assertIn(f"{total:,} tokens in the window, above 120,000 for a child session",
+                                      output["additionalContext"])
+            for target in ("src/app.py", "docs/SUCCESSOR_paes-079.md", "docs/handoffs/SUCCESSOR_paes-079.txt",
+                           "docs/handoffs/sub/SUCCESSOR_paes-079.md", str(child / "scripts/hooks/context_guard.py")):
+                with self.subTest(total=total, target=target):
+                    output = self.decision(self.guard(transcript, "Write", {"file_path": target, "content": "x"}, cwd=child))
+                    self.assertEqual(output["permissionDecision"], "deny")
+                    self.assertIn(f"{total:,} tokens in the window, above 140,000 for a child session",
+                                  output["permissionDecisionReason"])
 
     def assert_fails_open(self, result: subprocess.CompletedProcess[str]) -> None:
         self.assertEqual(result.returncode, 0)
@@ -852,6 +1262,179 @@ class ContextGuardTest(HookFixture):
             with self.subTest(case=name):
                 self.assert_fails_open(result)
 
+    # PAES-038: an Agent-tool subagent's payload carries agent_id and the parent's transcript_path; the guard reads
+    # <transcript_path minus .jsonl>/subagents/agent-<agent_id>.jsonl, the ids on disk being 17 lowercase hex characters.
+    AGENT = "a1b2c3d4e5f607189"
+
+    @staticmethod
+    def write_window(path: Path, total: int) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        usage = {"input_tokens": 10, "cache_read_input_tokens": total - 1010, "cache_creation_input_tokens": 1000}
+        path.write_text(json.dumps({"type": "user", "message": {"content": "hello"}}) + "\n"
+                        + json.dumps({"type": "assistant", "message": {"usage": usage}}) + "\n", encoding="utf-8")
+        return path
+
+    def parent_and_subagent(self, parent_total: int, subagent_total: int | None) -> Path:
+        parent = self.write_window(self.root / "projects/session.jsonl", parent_total)
+        if subagent_total is not None:
+            self.write_window(self.root / f"projects/session/subagents/agent-{self.AGENT}.jsonl", subagent_total)
+        return parent
+
+    def test_a_payload_with_agent_id_measures_the_subagent_transcript_with_the_subagent_relay(self) -> None:
+        quiet = self.guard(self.parent_and_subagent(450_000, 10_000), "Write", {"file_path": "x.py"}, extra={"agent_id": self.AGENT})
+        self.assertEqual((quiet.returncode, quiet.stdout, quiet.stderr), (0, "", ""))  # the parent's 450,000 is not read
+        parent = self.parent_and_subagent(20_000, 130_500)
+        warned = self.decision(self.guard(parent, "Write", {"file_path": "x.py"}, extra={"agent_id": self.AGENT}))
+        self.assertNotIn("permissionDecision", warned)
+        self.assertIn("130,500 tokens in the window, above 120,000 for an Agent-tool subagent", warned["additionalContext"])
+        self.assertIn("hand back", warned["additionalContext"])
+        self.assertIn("no hand-off file", warned["additionalContext"])
+        parent = self.parent_and_subagent(20_000, 150_000)
+        for cwd in (None, self.child()):  # the subagent role wins over a worktree cwd
+            for tool in self.DENIED:
+                with self.subTest(cwd=cwd, tool=tool):
+                    output = self.decision(self.guard(parent, tool, self.input_for(tool, "src/app.py"), cwd=cwd,
+                                                      extra={"agent_id": self.AGENT}))
+                    self.assertEqual(output["permissionDecision"], "deny")
+                    reason = output["permissionDecisionReason"]
+                    self.assertIn("150,000 tokens in the window, above 140,000 for an Agent-tool subagent", reason)
+                    self.assertIn("hand back to the session that spawned you", reason)
+                    self.assertIn("no hand-off file", reason)
+                    self.assertNotIn("start_session", reason)
+                    self.assertNotIn("push_increment", reason)
+
+    def test_without_agent_id_a_worktree_child_reads_transcript_path_with_the_child_relay(self) -> None:
+        parent = self.parent_and_subagent(150_000, 10_000)  # a subagent file beside it is not read without agent_id
+        child = self.child()
+        for extra in ({}, {"agent_id": None}):
+            with self.subTest(extra=extra):
+                reason = self.decision(self.guard(parent, "Write", {"file_path": "x.py"}, cwd=child, extra=extra))["permissionDecisionReason"]
+                self.assertIn("150,000 tokens in the window, above 140,000 for a child session", reason)
+                self.assertIn("start_session", reason)
+                reason = self.decision(self.guard(parent, "Write", {"file_path": "x.py"}, cwd=self.root, extra=extra))["permissionDecisionReason"]
+                self.assertIn("150,000 tokens in the window, above 140,000 for the control room", reason)
+                self.assertIn("python3 scripts/push_increment.py", reason)
+
+    # PAES-050 (Decision 0041): an agent payload whose transcript cannot be measured denies every DENIED_TOOLS member
+    # through the JSON output, naming the cause class only; Bash, the read tools and an exempt write are allowed with one
+    # stderr line. The root payload keeps fail-open (test_fails_open_with_one_stderr_line above).
+    ALL_DENIED = DENIED + ("Workflow",)
+
+    def assert_denies_unmeasured(self, transcript: Path | None, agent_id: object, cause: str,
+                                 cwd: Path | None = None) -> None:
+        for tool in self.ALL_DENIED:
+            with self.subTest(tool=tool, agent_id=agent_id):
+                output = self.decision(self.guard(transcript, tool, self.input_for(tool, MARKER), cwd=cwd,
+                                                  extra={"agent_id": agent_id}))
+                self.assertEqual(output["permissionDecision"], "deny")
+                reason = output["permissionDecisionReason"]
+                self.assertTrue(reason.startswith("context guard: "), reason)
+                self.assertIn("cannot be measured, " + cause, reason)
+                self.assertIn("Decision 0041", reason)
+                self.assertNotIn("tokens in the window", reason)  # nothing was measured, so no figure is given
+                for value in (MARKER, str(self.root), self._tmp.name, "agent-"):
+                    self.assertNotIn(value, reason)
+                if isinstance(agent_id, str) and len(agent_id) > 2:
+                    self.assertNotIn(agent_id, reason)
+
+    def assert_allows_unmeasured(self, transcript: Path | None, agent_id: object, cause: str) -> None:
+        calls = [("Bash", {"command": "git status"}), ("Read", {"file_path": MARKER}), ("Grep", {"pattern": MARKER}),
+                 ("Glob", {"pattern": "*.py"})]
+        calls += [(tool, self.input_for(tool, target)) for tool in ("Write", "Edit")
+                  for target in ("HANDOFF.md", "docs/handoffs/SESSION_HANDOFF_X.md", "AGENTS.md", "tasks/paes-x.json")]
+        for tool, tool_input in calls:
+            with self.subTest(tool=tool, tool_input=tool_input, agent_id=agent_id):
+                result = self.guard(transcript, tool, tool_input, extra={"agent_id": agent_id})
+                self.assert_fails_open(result)
+                self.assertIn(cause, result.stderr)
+
+    def test_a_missing_subagent_transcript_denies_the_write_and_spawn_tools(self) -> None:
+        parent = self.parent_and_subagent(450_000, None)
+        self.assert_denies_unmeasured(parent, self.AGENT, "no subagent transcript exists")
+        self.assert_denies_unmeasured(parent, self.AGENT, "no subagent transcript exists", cwd=self.child())
+        (parent.parent / "session/subagents").mkdir(parents=True)
+        self.assert_denies_unmeasured(parent, self.AGENT, "no subagent transcript exists")
+        self.assert_denies_unmeasured(None, self.AGENT, "the transcript_path is missing")
+
+    def test_an_agent_id_that_is_not_lowercase_hex_denies_without_reading(self) -> None:
+        parent = self.parent_and_subagent(450_000, 450_000)
+        subagents = parent.parent / "session/subagents"
+        for agent_id in (self.AGENT.upper(), "A1b2c3d4e5f607189"):  # a file under that exact name exists and is not read
+            self.write_window(subagents / f"agent-{agent_id}.jsonl", 450_000)
+        for agent_id in (self.AGENT.upper(), "A1b2c3d4e5f607189", "", "a1b2-c3d4", "g1b2c3d4e5f607189", "../../agent-x",
+                         "../" + self.AGENT, self.AGENT + "\n", "a" * 65, 17, ["a1"], {"id": self.AGENT}, True):
+            self.assert_denies_unmeasured(parent, agent_id, "the agent_id is not lowercase hex")
+
+    def test_a_subagent_path_outside_the_parent_directory_denies_without_reading(self) -> None:
+        outside = Path(self._tmp.name + "-outside")
+        self.addCleanup(shutil.rmtree, outside, True)
+        self.write_window(outside / f"agent-{self.AGENT}.jsonl", 450_000)
+        parent = self.parent_and_subagent(20_000, None)
+        subagents = parent.parent / "session/subagents"
+        subagents.parent.mkdir(parents=True)
+        subagents.symlink_to(outside)  # a linked directory that leaves the parent's directory
+        self.assert_denies_unmeasured(parent, self.AGENT, "a subagent path lies outside the parent's directory")
+        subagents.unlink()
+        subagents.mkdir()
+        (subagents / f"agent-{self.AGENT}.jsonl").symlink_to(outside / f"agent-{self.AGENT}.jsonl")  # a linked file
+        self.assert_denies_unmeasured(parent, self.AGENT, "a subagent path lies outside the parent's directory")
+        not_jsonl = self.write_window(self.root / "projects/session.txt", 20_000)
+        self.assert_denies_unmeasured(not_jsonl, self.AGENT, "the transcript_path does not end in .jsonl")
+        (subagents / f"agent-{self.AGENT}.jsonl").unlink()  # a linked file that stays inside the directory is measured
+        (subagents / f"agent-{self.AGENT}.jsonl").symlink_to(self.write_window(parent.parent / "inside.jsonl", 150_000))
+        reason = self.decision(self.guard(parent, "Write", {"file_path": "x.py"}, extra={"agent_id": self.AGENT}))
+        self.assertIn("150,000 tokens in the window, above 140,000 for an Agent-tool subagent", reason["permissionDecisionReason"])
+
+    def test_an_unreadable_subagent_transcript_denies_the_write_and_spawn_tools(self) -> None:
+        parent = self.parent_and_subagent(20_000, None)
+        subagent = parent.parent / f"session/subagents/agent-{self.AGENT}.jsonl"
+        subagent.parent.mkdir(parents=True)
+        subagent.write_text(MARKER + " {not json\n", encoding="utf-8")
+        self.assert_denies_unmeasured(parent, self.AGENT, "the subagent transcript is unreadable")
+        subagent.write_bytes(b"\xff\xfe" + MARKER.encode() + b"\n")  # not UTF-8
+        self.assert_denies_unmeasured(parent, self.AGENT, "the subagent transcript is unreadable")
+        subagent.unlink()
+        subagent.mkdir()  # a directory under the transcript's name exists and cannot be read as a file
+        self.assert_denies_unmeasured(parent, self.AGENT, "the subagent transcript is unreadable")
+
+    def test_a_subagent_transcript_without_a_usage_entry_denies_the_write_and_spawn_tools(self) -> None:
+        parent = self.parent_and_subagent(450_000, None)
+        subagent = parent.parent / f"session/subagents/agent-{self.AGENT}.jsonl"
+        subagent.parent.mkdir(parents=True)
+        subagent.write_text(json.dumps({"type": "assistant", "message": {"content": MARKER}}) + "\n"
+                            + json.dumps({"type": "user", "usage": {"input_tokens": 450_000}}) + "\n", encoding="utf-8")
+        self.assert_denies_unmeasured(parent, self.AGENT, "the subagent transcript has no usage entry")
+
+    def test_an_unmeasured_agent_payload_allows_bash_the_read_tools_and_the_exempt_writes(self) -> None:
+        parent = self.parent_and_subagent(450_000, None)
+        self.assert_allows_unmeasured(parent, self.AGENT, "no subagent transcript exists")
+        self.assert_allows_unmeasured(None, self.AGENT, "the transcript_path is missing")
+        for agent_id in (self.AGENT.upper(), "../" + self.AGENT, 17):
+            self.assert_allows_unmeasured(parent, agent_id, "the agent_id is not lowercase hex")
+        subagent = parent.parent / f"session/subagents/agent-{self.AGENT}.jsonl"
+        subagent.parent.mkdir(parents=True)
+        subagent.write_text(json.dumps({"type": "assistant", "message": {"content": MARKER}}) + "\n", encoding="utf-8")
+        self.assert_allows_unmeasured(parent, self.AGENT, "the subagent transcript has no usage entry")
+        subagent.write_text(MARKER + " {not json\n", encoding="utf-8")
+        self.assert_allows_unmeasured(parent, self.AGENT, "the subagent transcript is unreadable")
+        result = self.guard(parent, "Write", {"file_path": "docs/handoffs/../../" + MARKER + ".md"}, extra={"agent_id": self.AGENT})
+        self.assertEqual(self.decision(result)["permissionDecision"], "deny")  # an escaping target is not exempt
+
+    def test_an_unmeasured_agent_payload_with_a_malformed_tool_name_is_allowed(self) -> None:
+        parent = self.parent_and_subagent(450_000, None)
+        for value in (["Edit"], {"name": "Edit"}, None):
+            with self.subTest(tool_name=value):
+                result = self.guard(parent, "Edit", {"file_path": MARKER}, extra={"agent_id": self.AGENT, "tool_name": value})
+                self.assert_fails_open(result)
+                self.assertIn("no subagent transcript exists", result.stderr)
+        payload = {"hook_event_name": "PreToolUse", "tool_input": {"file_path": MARKER}, "agent_id": self.AGENT,
+                   "transcript_path": str(parent)}
+        with self.subTest(tool_name="missing"):
+            result = run_hook(CONTEXT_GUARD, self.root, json.dumps(payload))
+            self.assert_fails_open(result)
+            self.assertIn("no subagent transcript exists", result.stderr)
+        root = self.guard(parent, "Edit", {"file_path": MARKER}, extra={"tool_name": ["Edit"]})
+        self.assertEqual((root.returncode, root.stdout), (0, ""))  # the root payload keeps its fail-open path
 
 if __name__ == "__main__":
     unittest.main()
