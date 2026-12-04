@@ -1,0 +1,15 @@
+[
+  {
+    "name": "keep-recent-logger-images",
+    "action": {"type": "Keep"},
+    "mostRecentVersions": {
+      "packageNamePrefixes": ["chargewatch-logger"],
+      "keepCount": 3
+    }
+  },
+  {
+    "name": "delete-older-than-30d",
+    "action": {"type": "Delete"},
+    "condition": {"tagState": "any", "olderThan": "30d"}
+  }
+]
