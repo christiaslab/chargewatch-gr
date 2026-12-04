@@ -202,10 +202,10 @@ Each line maps to the M1 DoD in `docs/roadmap.md`.
       object (2026-10-03). `dt=2026-09-22` re-counted 65/65 on 2026-12-04.*
 - [x] **Retries:** temporarily set `FEED_URL_DYNAMIC` to an unreachable host → Cloud Run
       logs show 502 and Scheduler shows three attempts; restore.
-      *Verified by a real upstream outage instead (2026-11-23, until about 22:15 UTC):
+      *Verified by a real upstream outage instead (2026-11-23, 20:30–22:15 UTC):
       `ConnectTimeout` four times per slot, 30/60/120 s backoff, and the third retry stored
-      slot `20261123T2210Z`. Job config `retryCount: 3`. At least slots 21:30–22:00 are
-      lost.*
+      slot `20261123T2210Z`. Job config `retryCount: 3`. Ten slots were lost; see
+      `docs/operations.md`.*
 - [x] **Dead-man's switch, both halves:** pause `chargewatch-logger-dynamic` → email
       within 35 min → resume → incident resolves. The `method` label confirmed (§8).
       *Verified by the same outage: alert and resolve emails received with the production

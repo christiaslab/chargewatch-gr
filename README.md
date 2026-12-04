@@ -97,7 +97,7 @@ order of work and the M1 definition of done are in [`docs/roadmap.md`](docs/road
 | `scripts/deploy.sh` | Builds and deploys the service and its Scheduler jobs (idempotent) |
 | `scripts/monitoring/` | The dead-man alert policy |
 | `dashboard/` | Streamlit view of stale status per operator, from the live feed ([live](https://chargewatch-gr.streamlit.app)) |
-| `docs/` | Decisions, roadmap, data findings, the M1 build spec |
+| `docs/` | Decisions, roadmap, data findings, the M1 build spec, the operations record |
 | `models.yaml` | Pinned model versions for the planned agents |
 | `adapters/`, `policies/`, `contracts/`, `tasks/`, `.claude/` | The development guardrail kit (below) |
 
@@ -124,6 +124,9 @@ five it needs, or imports a lake or warehouse driver.
 then creates everything else idempotently. Once it has run, `scripts/deploy.sh` builds the
 container, deploys the service and creates or updates both Scheduler jobs. Neither script
 holds a secret; the service authenticates as its own service account.
+
+Each deployed revision, and every known gap or irregular object in the archive, is
+recorded in [`docs/operations.md`](docs/operations.md).
 
 ## How it is developed
 
