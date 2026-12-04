@@ -47,16 +47,17 @@ def get_transport() -> httpx.BaseTransport | None:
     return None
 
 
-def log_event(event: str, payload: dict[str, Any]) -> None:
-    """One JSON line per run on stdout; Cloud Run ingests it as a structured entry."""
-    sys.stdout.write(json.dumps({**payload, "event": event}) + "\n")
+def log_event(event: str, severity: str, payload: dict[str, Any]) -> None:
+    """One JSON line per run on stdout; Cloud Run ingests it as a structured entry and
+    lifts `severity` into the entry's own severity, so failures filter as ERROR."""
+    sys.stdout.write(json.dumps({**payload, "event": event, "severity": severity}) + "\n")
     sys.stdout.flush()
 
 
 def _failed(feed: str, stage: str, error: str, status: int) -> JSONResponse:
     """The error detail goes to the log only; the caller gets feed and stage."""
     body = {"feed": feed, "stage": stage}
-    log_event("snapshot_failed", {**body, "error": error})
+    log_event("snapshot_failed", "ERROR", {**body, "error": error})
     return JSONResponse(body, status_code=status)
 
 
@@ -107,5 +108,5 @@ def run(
         "created": created,
         "duration_ms": int((time.monotonic() - started) * 1000),
     }
-    log_event("snapshot", body)
+    log_event("snapshot", "INFO", body)
     return JSONResponse(body, status_code=200)
