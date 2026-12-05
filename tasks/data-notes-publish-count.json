@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "data-notes-publish-count",
+  "goal": "Record in docs/data-notes.md Finding 6 that the live dashboard counted 44 unpublished locations on 2026-12-05 (41 on 2026-09-19), and that the publish flag exists only in the static file.",
+  "owned_paths": [
+    "docs/data-notes.md",
+    "tasks/data-notes-publish-count.json"
+  ],
+  "out_of_scope": [
+    "CLAUDE.md and every other document that quotes the 41",
+    "any code or test",
+    "every file pinned by a digest in adapters/KIT_NOTICE.md",
+    "any merge; the maintainer merges"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/data-notes-publish-count.json",
+    "python3 scripts/verify_kit.py",
+    "python3 scripts/push_increment.py"
+  ],
+  "hand_back": "The pull-request URL printed by the push script. Not merged.",
+  "note": "Owner request 2026-12-05, after PR 48 put the publish filter live. Figure read from the live dashboard caption, snapshot 2026-12-05 13:26 UTC."
+}
