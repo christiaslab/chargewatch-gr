@@ -50,6 +50,19 @@ def hero(national: StaleSummary, operators: int, fetched_at: datetime, t: dict[s
 """
 
 
+def registry_note(unpublished: int, unmatched: int) -> str:
+    """The caption that says what the publish filter did to this snapshot."""
+    excluded = f"{unpublished:,} unpublished {'location' if unpublished == 1 else 'locations'}"
+    if unmatched == 1:
+        missing = "1 location in the live feed is missing from the registry file and is kept."
+    else:
+        missing = (
+            f"{unmatched:,} locations in the live feed are missing from the registry file "
+            "and are kept."
+        )
+    return f"{excluded} excluded; {missing}"
+
+
 def chart_spec(charted: list[StaleSummary], national: float, t: dict[str, str]) -> dict:
     """Ranked horizontal bars, one hue, value at the tip, a rule at the national share."""
     rows = [

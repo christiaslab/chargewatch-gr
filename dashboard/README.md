@@ -15,6 +15,8 @@ from GCS, the lake or Postgres.
   because a handful of chargers makes their share swing; they stay in the table.
 - A table of every operator, largest network first: stale share, charge points, stale
   count, and the count whose `last_updated` is missing or unparseable ("unknown").
+- A caption under the headline with two counts: unpublished locations excluded, and live
+  locations missing from the registry file (kept).
 - Light and dark colour tokens follow the viewer's theme; text never uses the bar colour.
 
 A charge point is an EVSE at a location. The project's data rules apply: locations with
@@ -22,6 +24,16 @@ A charge point is an EVSE at a location. The project's data rules apply: locatio
 two locations counts twice), and the operator is the location's `party_id`. A status is
 stale when its `last_updated` is strictly more than 24 hours before the fetch time.
 Unknown charge points are counted but left out of the share's denominator.
+
+The dynamic feed has no `publish` field. The flag comes from the static file, which is
+fetched once a day and joined to the live feed on the location `id`. A live location that
+the static file does not list is kept and counted as missing in the caption. If the static
+file cannot be fetched or read, the page shows an error and no figures. Nothing else from
+the static file is used, and its `status` is ignored. Only a boolean `false` or the text
+"false" (any case) marks a location unpublished; any other value, or no value, counts as
+published. Ids are matched as text with surrounding spaces removed, and the two counts
+are over distinct location ids. A static file that lists no locations, or none of the live
+ones, is treated as unreadable.
 
 ## Run
 
@@ -32,7 +44,7 @@ uv run --project dashboard streamlit run dashboard/app.py
 uv run --project dashboard pytest dashboard/tests
 ```
 
-The tests use an in-memory synthetic snapshot and never touch the network.
+The tests use in-memory synthetic snapshots and static files and never touch the network.
 
 ### Hosting
 
@@ -49,7 +61,13 @@ viewed and cached in memory for ten minutes:
 
 `https://electrokinisi.yme.gov.gr/public/static_files/GR.IDRO.dynamic.data.latest.json.zip`
 
-The feed has no stated licence. Nothing is stored: no snapshot is written to disk or
+The static file of the same registry, which supplies `publish` per location. It is about
+38 MB, changes about daily, and is cached in memory for 24 hours (only the id and flag map
+is kept):
+
+`https://electrokinisi.yme.gov.gr/public/static_files/GR.IDRO.static.data.latest.json.zip`
+
+The feeds have no stated licence. Nothing is stored: no snapshot is written to disk or
 committed to this repository.
 
 ## Caveat

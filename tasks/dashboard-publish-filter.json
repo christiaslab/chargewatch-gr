@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "task_id": "dashboard-publish-filter",
+  "goal": "Make the dashboard's publish filter real. The dynamic feed carries no publish field, so today every location is kept, the 41 unpublished ones included. Fetch the static file, read publish per location id, drop the locations it marks false, and show how many were dropped and how many dynamic locations the static file lacks. Tests use the real feed shapes: no publish key in the dynamic feed.",
+  "owned_paths": [
+    "dashboard/stale.py",
+    "dashboard/tests/test_stale.py",
+    "dashboard/app.py",
+    "dashboard/tests/test_app.py",
+    "dashboard/view.py",
+    "dashboard/tests/test_view.py",
+    "dashboard/README.md",
+    "tasks/dashboard-publish-filter.json"
+  ],
+  "out_of_scope": [
+    "any static field other than publish; the static status is ignored entirely",
+    "any new metric or scorecard column; that is the scorecard increment",
+    "any change under src/, the root pyproject.toml, tests/, dashboard/pyproject.toml or dashboard/uv.lock",
+    "any read from GCS, the lake or Postgres; any network call in a test",
+    "every file pinned by a digest in adapters/KIT_NOTICE.md",
+    "any merge; the maintainer merges"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/dashboard-publish-filter.json",
+    "uv run --project dashboard pytest dashboard/tests",
+    "uv run --frozen pytest",
+    "uv run --frozen ruff check",
+    "uv run --frozen ruff format --check",
+    "python3 scripts/verify_kit.py",
+    "python3 scripts/push_increment.py"
+  ],
+  "hand_back": "The pull-request URL printed by the push script, with a test that fails on main (dynamic snapshot without publish, static file marking one location false) and passes on the branch. Not merged.",
+  "note": "Owner rulings 2026-12-05: fix the no-op filter first, as its own increment, before the scorecard; the static file supplies publish only here. Provisional choices (decision 22), for the owner's review: static cached 24 h; a dynamic location absent from the static file is kept and counted as unmatched; if the static fetch fails the page shows an error and no figures. Serves the CLAUDE.md data rule on publish and decision 25."
+}

@@ -1,6 +1,7 @@
 """Read-only view: per operator, the share of charge points reporting a status older than a day.
 
-Fetches the public dynamic feed at view time. Nothing is stored and no credentials are used.
+Fetches the public dynamic feed at view time, and the static file once a day for its publish
+flags. Nothing is stored and no credentials are used.
 Run: uv run --project dashboard streamlit run dashboard/app.py
 """
 
@@ -15,26 +16,41 @@ from stale import (
     MIN_CHARTED_POINTS,
     SnapshotError,
     national_stale_share,
+    parse_registry,
     parse_snapshot,
     split_by_size,
     stale_share_by_operator,
 )
-from view import DATA_NOTES_URL, REPO_URL, TOKENS, chart_spec, hero, table_rows
+from view import DATA_NOTES_URL, REPO_URL, TOKENS, chart_spec, hero, registry_note, table_rows
 
 FEED_URL = (
     "https://electrokinisi.yme.gov.gr/public/static_files/GR.IDRO.dynamic.data.latest.json.zip"
+)
+REGISTRY_URL = (
+    "https://electrokinisi.yme.gov.gr/public/static_files/GR.IDRO.static.data.latest.json.zip"
 )
 FETCH_TIMEOUT_SECONDS = 30
 USER_AGENT = "chargewatch-dashboard"
 
 
+def _download(url: str) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
+        return response.read()
+
+
 @st.cache_data(ttl=600, show_spinner="Fetching the live snapshot...")
 def fetch_snapshot(url: str = FEED_URL) -> tuple[bytes, datetime]:
     """The feed's bytes and the UTC time they were fetched. Failures are not cached."""
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
-        payload = response.read()
-    return payload, datetime.now(UTC)
+    return _download(url), datetime.now(UTC)
+
+
+@st.cache_data(ttl=86400, show_spinner="Fetching the registry file...")
+def fetch_registry(url: str = REGISTRY_URL) -> dict[str, bool]:
+    """Location id to publish flag from the static file, which changes about daily.
+
+    The parsed map is cached, not the 38 MB archive. Failures are not cached."""
+    return parse_registry(_download(url))
 
 
 def theme_tokens() -> dict[str, str]:
@@ -65,16 +81,30 @@ except Exception as exc:  # any network failure is shown to the viewer, never ra
     st.stop()
 
 try:
-    records = parse_snapshot(payload)
+    registry = fetch_registry()
+except SnapshotError as exc:
+    st.error(f"The registry file responded, but could not be read: {exc}. No figures are shown.")
+    st.stop()
+except Exception as exc:  # the publish flag lives only here, so without it nothing is shown
+    st.error(
+        f"Could not fetch the registry file ({type(exc).__name__}). "
+        "Without its publish flags no figures are shown; try again later."
+    )
+    st.stop()
+
+try:
+    parsed = parse_snapshot(payload, registry)
 except SnapshotError as exc:
     st.error(f"The feed responded, but the snapshot could not be read: {exc}.")
     st.stop()
 
+records = parsed.points
 summaries = stale_share_by_operator(records, fetched_at, DEFAULT_THRESHOLD)
 national = national_stale_share(records, fetched_at, DEFAULT_THRESHOLD)
 charted, small = split_by_size(summaries, MIN_CHARTED_POINTS)
 
 st.markdown(hero(national, len(summaries), fetched_at, tokens), unsafe_allow_html=True)
+st.caption(registry_note(parsed.unpublished_locations, parsed.unmatched_locations))
 
 st.subheader("Stale share by operator")
 if charted and national.share is not None:
@@ -119,7 +149,8 @@ with st.expander("How this is measured"):
 - **Stale:** the EVSE's `last_updated` is more than 24 hours before the snapshot was fetched.
 - **Unknown:** `last_updated` is missing or unreadable. These are counted but left out of
   the share. {national.unknown:,} charge points are unknown in this snapshot.
-- Locations marked `publish: false` are excluded.
+- Locations the registry's static file marks `publish: false` are excluded. The live feed
+  has no such flag, so locations are matched by id; one the static file lacks is kept.
 - Freshness is what each operator reports. Some operators stamp every record with the time
   they pushed the file, so a low share does not prove a live feed
   ([data notes]({DATA_NOTES_URL}), findings 1 and 2).
@@ -128,5 +159,6 @@ with st.expander("How this is measured"):
 
 st.caption(
     "Source: Μ.Υ.Φ.Α.Η. national registry, dynamic feed, fetched live at view time and cached "
-    f"for ten minutes; nothing is stored. Part of [ChargeWatch GR]({REPO_URL})."
+    "for ten minutes; the static file that carries the publish flag is cached for a day. "
+    f"Nothing is stored. Part of [ChargeWatch GR]({REPO_URL})."
 )

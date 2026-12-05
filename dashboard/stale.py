@@ -2,7 +2,9 @@
 
 Pure logic, no I/O beyond the bytes handed in. The project's data rules apply here:
 locations with ``publish == false`` are dropped, the grain is ``(location_id, evse_uid)``
-and never ``evse_uid`` alone, and the operator is the location's ``party_id``.
+and never ``evse_uid`` alone, and the operator is the location's ``party_id``. The dynamic
+feed carries no ``publish`` field, so the flag comes from the static registry file, joined
+on the location id. A dynamic location the registry lacks is kept and counted.
 """
 
 from __future__ import annotations
@@ -10,7 +12,8 @@ from __future__ import annotations
 import io
 import json
 import zipfile
-from collections.abc import Iterable
+import zlib
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -33,6 +36,15 @@ class ChargePoint:
     evse_uid: str
     operator: str
     last_updated: datetime | None
+
+
+@dataclass(frozen=True)
+class ParsedSnapshot:
+    """The charge points kept from one snapshot, and what the publish filter did to it."""
+
+    points: list[ChargePoint]
+    unpublished_locations: int  # dynamic locations the registry marks publish == false
+    unmatched_locations: int  # dynamic locations the registry lacks; kept
 
 
 @dataclass(frozen=True)
@@ -67,8 +79,7 @@ def parse_timestamp(value: object) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
-def _is_published(location: dict) -> bool:
-    flag = location.get("publish", True)
+def _flag_is_published(flag: object) -> bool:
     if isinstance(flag, str):
         return flag.strip().lower() != "false"
     return flag is not False
@@ -85,26 +96,71 @@ def _read_json(zip_bytes: bytes) -> object:
             raw = archive.read(chosen[0])
     except zipfile.BadZipFile as exc:
         raise SnapshotError("the payload is not a zip archive") from exc
+    except (zlib.error, EOFError, OSError, NotImplementedError, RuntimeError) as exc:
+        raise SnapshotError("the archive is corrupt or uses an unsupported format") from exc
     try:
         return json.loads(raw.decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise SnapshotError("the archive does not hold valid UTF-8 JSON") from exc
 
 
-def parse_snapshot(zip_bytes: bytes) -> list[ChargePoint]:
-    """Charge points of one snapshot, published locations only, one per (location_id, uid)."""
+def _location_key(location_id: object) -> str:
+    """The join key: the id as a stripped string; empty when there is no usable id."""
+    return "" if location_id is None else str(location_id).strip()
+
+
+def parse_registry(zip_bytes: bytes) -> dict[str, bool]:
+    """Location id to its ``publish`` flag, read from the static registry file.
+
+    Ids are matched as stripped strings. Only a boolean false or the string "false" (any
+    case) marks a location unpublished; a missing flag counts as published. If an id is
+    listed twice, any unpublished entry wins. A registry with no usable id is an error."""
+    document = _read_json(zip_bytes)
+    if not isinstance(document, dict) or not isinstance(document.get("Locations"), list):
+        raise SnapshotError("the registry JSON has no 'Locations' list")
+    registry: dict[str, bool] = {}
+    for location in document["Locations"]:
+        if not isinstance(location, dict):
+            continue
+        key = _location_key(location.get("id"))
+        if not key:
+            continue
+        published = _flag_is_published(location.get("publish", True))
+        registry[key] = registry.get(key, True) and published
+    if not registry:
+        raise SnapshotError("the registry lists no locations")
+    return registry
+
+
+def parse_snapshot(zip_bytes: bytes, registry: Mapping[str, bool]) -> ParsedSnapshot:
+    """Charge points of one snapshot, one per (location_id, uid).
+
+    Locations the registry marks unpublished are dropped; locations it lacks are kept. Both
+    counts are over distinct location ids. A non-empty registry that matches no location of
+    the snapshot raises, since it cannot be the registry of this feed."""
     document = _read_json(zip_bytes)
     if not isinstance(document, dict) or not isinstance(document.get("Locations"), list):
         raise SnapshotError("the JSON has no 'Locations' list")
 
+    unpublished: set[str] = set()
+    unmatched: set[str] = set()
+    matched: set[str] = set()
     seen: set[tuple[str, str]] = set()
     points: list[ChargePoint] = []
     for location in document["Locations"]:
-        if not isinstance(location, dict) or not _is_published(location):
+        if not isinstance(location, dict):
             continue
-        location_id = location.get("id")
-        if location_id in (None, ""):
+        location_id = _location_key(location.get("id"))
+        if not location_id:
             continue
+        published = registry.get(location_id)
+        if published is None:
+            unmatched.add(location_id)
+        else:
+            matched.add(location_id)
+            if not published:
+                unpublished.add(location_id)
+                continue
         operator = str(location.get("party_id") or UNKNOWN_OPERATOR)
         evses = location.get("evses")
         if not isinstance(evses, list):
@@ -112,7 +168,7 @@ def parse_snapshot(zip_bytes: bytes) -> list[ChargePoint]:
         for evse in evses:
             if not isinstance(evse, dict) or evse.get("uid") in (None, ""):
                 continue
-            key = (str(location_id), str(evse["uid"]))
+            key = (location_id, str(evse["uid"]))
             if key in seen:
                 continue
             seen.add(key)
@@ -124,7 +180,9 @@ def parse_snapshot(zip_bytes: bytes) -> list[ChargePoint]:
                     last_updated=parse_timestamp(evse.get("last_updated")),
                 )
             )
-    return points
+    if registry and not matched:
+        raise SnapshotError("no location of the live feed appears in the registry file")
+    return ParsedSnapshot(points, len(unpublished), len(unmatched))
 
 
 def _summarise(
