@@ -32,7 +32,7 @@ Top level: `{"Locations": [...], "status": "ok", "statusDesc": "success"}`
 | Locations | 4,252 | 4,251 |
 | EVSEs | 9,940 (9,662 distinct uid) | 9,939 |
 | Connectors | 10,198 | 10,197 |
-| Operators (`party_id`) | 35 | not recorded |
+| Operators (`party_id`) | 35 | no figure |
 | Size | 26 MB raw / 644 KB gzip | 38 MB raw |
 
 Projected raw volume: **3.75 GB/day, 1.37 TB/year** uncompressed; ~93 MB/day,
