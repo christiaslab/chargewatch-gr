@@ -228,6 +228,11 @@ until the owner updates them.
 *Open item:* where the separate dev cloud project sits in `docs/roadmap.md`, and whether
 it is the second environment that triggers #12, is open, pending the owner.
 
+*Closed 2026-12-05:* the dev cloud project comes after the scorecard and before M2, as
+the order above says. It is the second environment that triggers #12: it is provisioned
+with OpenTofu from the start, and the production project stays on shell scripts until a
+later change. The roadmap row and the pause point text are a backlog row.
+
 ### 18. Attribution: no trailers, the author is whoever did the work
 Ruled 2026-12-04: commit messages carry no attribution trailers. The commit author is
 whoever did the work: a cloud session commits under its own identity, local work under
@@ -241,6 +246,11 @@ ruling governs both clauses: a commit authored under a session's identity is not
 finding. The policy file stays as the kit ships it. No history is rewritten. The
 commit-history check keeps its scope: it judges message lines, and reads the author email
 only for the `bot_authors` exemption of #16; it does not judge the author identity.
+
+*Refined 2026-12-05:* the test is who did the work, not where it ran. Work an agent did
+commits under the agent's identity, also when it runs on the owner's machine. Work the
+owner did commits under the owner's identity. The arc flow of #25 keeps the builder's
+author, because it merges by fast-forward.
 
 ### 19. Arc pull request flow
 Ruled 2026-12-04: an arc runs several increments on one branch, with one pull request.
@@ -273,6 +283,13 @@ owner in the run's report, not into any file in the repository.
 (exposure, guards and verification, record consistency, public wording) is provisional,
 pending the owner.
 
+*Closed 2026-12-05:* the owner confirmed the four categories the first scan uses.
+
+*Note on #15, added 2026-12-05:* #15 says the alert watches the raw prefix. The alert filter in
+`scripts/monitoring/dead-man.json` and section 8 of `docs/specs/m1-logger.md` watch the
+whole raw bucket, and `39b3e1a` corrected only the roadmap (scan finding R3). #15 itself
+is left as written.
+
 ### 22. Arc-level briefs and the overnight rule
 Ruled 2026-12-04: the owner approves one brief per arc, naming its goal, scope, owned
 paths, out of scope and verification. The control room runs the arc end to end, and
@@ -290,6 +307,11 @@ file stays as the kit ships it.
 
 *Open item:* how the owner confirms or reverses a provisional choice after the run is
 open, pending the owner.
+
+*Closed 2026-12-05:* the owner rules on the provisional choices in a review after the
+run. The rulings land in the same pull request before the merge: a dated note on the
+decision each one touches, and the provisional marker removed where a choice is
+confirmed.
 
 ### 23. Infra boundary
 Ruled 2026-12-04: unattended runs are code only. Provisioning is queued as scripts the
@@ -312,3 +334,42 @@ keeps the milestone order.
 The file arrives in increment 5 of the warm-up arc.
 
 *Open item:* the allowed values of Lane, Priority and Status are open, pending the owner.
+
+*Closed 2026-12-05:* the owner confirmed the values in the legend of `docs/BACKLOG.md`,
+and the rule that a row without a brief links the record it comes from.
+
+---
+
+*#25 added 2026-12-05, with the dated notes on #17, #18, #21, #22 and #24 and the note
+on #15 under #21. They record the owner rulings of 2026-12-05 on the warm-up arc.*
+
+### 25. Arc execution: one control room, subagents in worktrees
+Ruled 2026-12-05: an arc runs in one control room session that starts subagents. It
+starts no child sessions. The warm-up arc tried a child session as a trial, and the
+trial ends there.
+
+Each increment runs this way:
+
+1. The control room works in the arc's worktree, on the arc branch. The primary checkout
+   stays on `main`.
+2. A builder subagent works in its own temporary worktree, branched from the arc tip,
+   and checks that base before its first write. It commits and stops.
+3. A read-only reviewer subagent, started by the control room, reads the diff with the
+   rules files only. The builder amends.
+4. The control room fast-forwards the arc branch to the builder's commit, runs the
+   verification command and the commit guard, and publishes with
+   `scripts/push_increment.py`.
+
+Increments run in order, so each one starts from the new tip. Two increments run in
+parallel only when their owned paths do not overlap.
+
+The second review lane: `policies/conform-review.md` section 8 says another file sets
+when the lane runs, and this repository does not have that file. Until the kit fixes the
+link, the lane runs once per arc on the final pull request, after every tension of the
+conform reviews is closed. A fresh read-only subagent runs it, given the diff and the
+rules files only. It is required when the diff touches `src/`, `scripts/`, `.claude/`,
+`.githooks/`, `.github/` or infrastructure code, and optional when the diff touches
+documents only.
+
+*Consequence:* `policies/child-session.md` stays as the kit ships it. It does not apply
+while no child sessions run, except section 2 rule 9, which the lane above keeps.
