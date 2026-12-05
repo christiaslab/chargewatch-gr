@@ -2,7 +2,7 @@
 
 Status: scan of `chore/kit-54-upgrade` at `c637653`, 2026-12-05, increment 2 of the warm-up arc (brief `tasks/kit-54-upgrade.json`). Read-only: no file other than this one was changed, and no cloud or forge call was made. Fixes are proposed here and applied by later increments or by the owner.
 
-Provisional: the owner ruling of 2026-12-04 fixes four categories but does not name them. The four used below are a provisional default, pending the owner.
+Categories: the owner ruling of 2026-12-04 fixes four categories but does not name them. The owner confirmed the four used below on 2026-12-05 (decision 21).
 
 ## Scope and method
 
