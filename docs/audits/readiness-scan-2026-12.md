@@ -6,7 +6,7 @@ Categories: the owner ruling of 2026-12-04 fixes four categories but does not na
 
 ## Scope and method
 
-- Tracked files at HEAD (90 files) and the full history of every ref held locally (48 commits on one branch), including author and committer metadata and commit messages.
+- Tracked files at HEAD (90 files) and the full history of `chore/kit-54-upgrade` at `c637653` (48 commits), including author and committer metadata and commit messages. Refs outside that branch were not scanned.
 - Sweeps by pattern (`git grep`, `git log -p -G`, `git log -S`), link and path resolution against `git ls-files`, and direct reading of the records named in each category.
 - The `done_means` commands of the brief, run at `c637653` before this file was written: brief validation VALID, tests 29 passed, lint and format clean, verifier PASS (10 of 10 checks).
 
@@ -108,3 +108,14 @@ Accepted, not a finding: the deny list is prefix-matched, so under `acknowledged
 | 4, decision entries | R3, G3, W4; R7 if the owner wants a decision for the dashboard |
 | 5, backlog | G1, G2, G4, R4, R5, R9, W3, W5 as backlog items |
 | Owner | Exposure items (outside the repository), G5, R6, R8, and R1, R2 if not taken by increment 3 |
+
+## Closed, 2026-12-05
+
+| Findings | Closed by |
+|---|---|
+| W1, W2 | `36147fe`, `201ad88` |
+| G3, W4 | Decision 18 (`f6925f4`, refined in `3430892`) |
+| R3 | The note on #15 under decision 21 (`3430892`) |
+| R1, R2, R5, R10, R11 | `9e9f18d` |
+
+The other findings are rows in `docs/BACKLOG.md`, or open with the owner outside the repository.
