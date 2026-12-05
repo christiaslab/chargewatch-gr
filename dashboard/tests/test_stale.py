@@ -7,6 +7,7 @@ No real feed data is stored in the repository.
 import io
 import json
 import zipfile
+import zlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -15,6 +16,7 @@ from stale import (
     SnapshotError,
     StaleSummary,
     national_stale_share,
+    parse_registry,
     parse_snapshot,
     split_by_size,
     stale_share_by_operator,
@@ -48,7 +50,6 @@ def snapshot() -> dict:
             {
                 "id": "PPC-L1",
                 "party_id": "PPC",
-                "publish": True,
                 "evses": [
                     _evse("PPC-1", _iso(timedelta(hours=1))),
                     _evse("PPC-1", _iso(timedelta(hours=1))),  # same pair twice: counted once
@@ -61,7 +62,6 @@ def snapshot() -> dict:
             {
                 "id": "NRG-L1",
                 "party_id": "NRG",
-                "publish": True,
                 "evses": [
                     _evse("GR-SHARED-1", _iso(timedelta(days=2))),  # zombie record: stale
                     _evse("NRG-2", _iso(timedelta(hours=2))),
@@ -70,7 +70,6 @@ def snapshot() -> dict:
             {
                 "id": "NRG-L2",
                 "party_id": "NRG",
-                "publish": True,
                 "evses": [
                     _evse("GR-SHARED-1", _iso(timedelta(minutes=10))),  # same uid, live record
                     _evse("NRG-3", _iso(timedelta(days=30))),
@@ -79,7 +78,6 @@ def snapshot() -> dict:
             {
                 "id": "BLK-L1",
                 "party_id": "BLK",
-                "publish": False,
                 "evses": [_evse("BLK-1", _iso(timedelta(days=366)))],
             },
         ],
@@ -88,9 +86,32 @@ def snapshot() -> dict:
     }
 
 
+def make_registry_zip(locations: list[dict]) -> bytes:
+    """The static file's shape: a zip holding one BOM JSON with a top-level 'Locations'."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        payload = json.dumps({"Locations": locations}).encode("utf-8-sig")
+        archive.writestr("GR.IDRO.static.data.latest.json", payload)
+    return buffer.getvalue()
+
+
+def registry_locations() -> list[dict]:
+    """Static-file locations for the snapshot above: BLK-L1 is the unpublished one."""
+    return [
+        {"id": "PPC-L1", "publish": True, "status": "Operational"},
+        {"id": "NRG-L1", "publish": True},
+        {"id": "NRG-L2", "publish": True},
+        {"id": "BLK-L1", "publish": False},
+        {"id": "ONLY-IN-STATIC", "publish": True},
+    ]
+
+
+REGISTRY = parse_registry(make_registry_zip(registry_locations()))
+
+
 @pytest.fixture
 def records() -> list[ChargePoint]:
-    return parse_snapshot(make_zip(snapshot()))
+    return parse_snapshot(make_zip(snapshot()), REGISTRY).points
 
 
 def test_bom_json_inside_zip_parses(records):
@@ -151,9 +172,10 @@ def test_national_share_excludes_unknown_from_denominator(records):
 def test_operator_with_only_unknown_has_no_share_and_sorts_last():
     document = snapshot()
     document["Locations"].append(
-        {"id": "LDL-L1", "party_id": "LDL", "publish": True, "evses": [_evse("LDL-1", None)]}
+        {"id": "LDL-L1", "party_id": "LDL", "evses": [_evse("LDL-1", None)]}
     )
-    summaries = stale_share_by_operator(parse_snapshot(make_zip(document)), NOW)
+    registry = {**REGISTRY, "LDL-L1": True}
+    summaries = stale_share_by_operator(parse_snapshot(make_zip(document), registry).points, NOW)
     assert summaries[-1].operator == "LDL"
     assert summaries[-1].share is None
     assert summaries[-1].unknown == 1
@@ -171,12 +193,69 @@ def test_naive_now_is_rejected(records):
 
 def test_not_a_zip_raises_snapshot_error():
     with pytest.raises(SnapshotError):
-        parse_snapshot(b"<html>maintenance</html>")
+        parse_snapshot(b"<html>maintenance</html>", REGISTRY)
 
 
 def test_missing_locations_raises_snapshot_error():
     with pytest.raises(SnapshotError):
-        parse_snapshot(make_zip({"status": "error"}))
+        parse_snapshot(make_zip({"status": "error"}), REGISTRY)
+
+
+def test_dynamic_feed_has_no_publish_key():
+    for location in snapshot()["Locations"]:
+        assert "publish" not in location
+
+
+def test_registry_marking_false_excludes_a_location_the_dynamic_feed_does_not_flag():
+    # Fails on the old logic: the dynamic location has no 'publish' key, so the old
+    # `location.get("publish", True)` kept BLK-L1 and its points.
+    parsed = parse_snapshot(make_zip(snapshot()), REGISTRY)
+    assert "BLK-L1" not in {p.location_id for p in parsed.points}
+    assert "BLK" not in {p.operator for p in parsed.points}
+    assert parsed.unpublished_locations == 1
+    assert parsed.unmatched_locations == 0
+
+
+@pytest.mark.parametrize("flag", ["false", "False", " FALSE "])
+def test_string_false_in_the_registry_excludes_the_location(flag):
+    registry = parse_registry(make_registry_zip([{"id": "PPC-L1", "publish": flag}]))
+    assert registry == {"PPC-L1": False}
+    document = {"Locations": snapshot()["Locations"][:1]}
+    parsed = parse_snapshot(make_zip(document), registry)
+    assert parsed.points == []
+    assert parsed.unpublished_locations == 1
+
+
+def test_string_true_and_missing_flag_stay_published():
+    registry = parse_registry(
+        make_registry_zip([{"id": "A", "publish": "true"}, {"id": "B"}, {"id": 7, "publish": True}])
+    )
+    assert registry == {"A": True, "B": True, "7": True}
+
+
+def test_duplicate_registry_ids_any_false_wins():
+    registry = parse_registry(
+        make_registry_zip([{"id": "A", "publish": False}, {"id": "A", "publish": True}])
+    )
+    assert registry == {"A": False}
+
+
+def test_dynamic_location_missing_from_the_registry_is_kept_and_counted():
+    document = snapshot()
+    document["Locations"].append(
+        {"id": "NEW-L1", "party_id": "NEW", "evses": [_evse("NEW-1", _iso(timedelta(hours=1)))]}
+    )
+    parsed = parse_snapshot(make_zip(document), REGISTRY)
+    assert "NEW-L1" in {p.location_id for p in parsed.points}
+    assert parsed.unmatched_locations == 1
+    assert parsed.unpublished_locations == 1
+
+
+def test_unreadable_registry_raises_snapshot_error():
+    with pytest.raises(SnapshotError):
+        parse_registry(b"<html>maintenance</html>")
+    with pytest.raises(SnapshotError):
+        parse_registry(make_zip({"status": "error"}))
 
 
 def test_split_by_size_keeps_order_and_moves_small_or_unknown_operators():
@@ -189,3 +268,79 @@ def test_split_by_size_keeps_order_and_moves_small_or_unknown_operators():
 
     assert [s.operator for s in charted] == ["NRG", "PPC"]
     assert [s.operator for s in rest] == ["TOT", "XYZ"]
+
+
+def test_empty_registry_raises_snapshot_error():
+    with pytest.raises(SnapshotError):
+        parse_registry(make_registry_zip([]))
+    with pytest.raises(SnapshotError):
+        parse_registry(make_registry_zip([{"publish": False}, {"id": " "}, {"id": None}]))
+
+
+def test_registry_without_unpublished_locations_is_legitimate():
+    registry = parse_registry(make_registry_zip([{"id": "PPC-L1", "publish": True}]))
+    parsed = parse_snapshot(make_zip(snapshot()), registry)
+    assert parsed.unpublished_locations == 0
+    assert parsed.unmatched_locations == 3  # NRG-L1, NRG-L2, BLK-L1
+
+
+def test_registry_matching_no_dynamic_location_raises_snapshot_error():
+    registry = parse_registry(make_registry_zip([{"id": "SOMEWHERE-ELSE", "publish": True}]))
+    with pytest.raises(SnapshotError):
+        parse_snapshot(make_zip(snapshot()), registry)
+
+
+def test_counts_are_over_distinct_location_ids():
+    document = snapshot()
+    blk = document["Locations"][-1]
+    document["Locations"].append(dict(blk))  # the same unpublished id twice
+    document["Locations"].append({"id": "NEW-L1", "party_id": "NEW", "evses": []})
+    document["Locations"].append({"id": "NEW-L1", "party_id": "NEW", "evses": []})
+    parsed = parse_snapshot(make_zip(document), REGISTRY)
+    assert parsed.unpublished_locations == 1
+    assert parsed.unmatched_locations == 1
+
+
+def test_ids_match_across_types_and_surrounding_whitespace():
+    registry = parse_registry(
+        make_registry_zip(
+            [{"id": " 101 ", "publish": False}, {"id": 202, "publish": True}, {"id": "PPC-L1"}]
+        )
+    )
+    assert registry == {"101": False, "202": True, "PPC-L1": True}
+    document = {
+        "Locations": [
+            {"id": 101, "party_id": "AAA", "evses": [_evse("A-1", None)]},  # int vs string
+            {"id": "  202\n", "party_id": "BBB", "evses": [_evse("B-1", None)]},  # whitespace
+            {"id": "PPC-L1", "party_id": "PPC", "evses": [_evse("P-1", None)]},
+        ]
+    }
+    parsed = parse_snapshot(make_zip(document), registry)
+    assert [(p.location_id, p.operator) for p in parsed.points] == [
+        ("202", "BBB"),
+        ("PPC-L1", "PPC"),
+    ]
+    assert parsed.unpublished_locations == 1
+    assert parsed.unmatched_locations == 0
+
+
+def test_corrupt_zip_member_raises_snapshot_error():
+    good = make_zip({"Locations": [{"id": str(n), "note": "x" * 50} for n in range(200)]})
+    middle = len(good) // 2
+    corrupt = (
+        good[:middle] + bytes(b ^ 0xFF for b in good[middle : middle + 40]) + good[middle + 40 :]
+    )
+    with pytest.raises(SnapshotError):
+        parse_snapshot(corrupt, REGISTRY)
+    with pytest.raises(SnapshotError):
+        parse_registry(corrupt)
+
+
+@pytest.mark.parametrize("error", [zlib.error, EOFError, OSError, NotImplementedError])
+def test_archive_read_errors_are_wrapped(monkeypatch, error):
+    def fail(self, name, pwd=None):
+        raise error("boom")
+
+    monkeypatch.setattr(zipfile.ZipFile, "read", fail)
+    with pytest.raises(SnapshotError):
+        parse_snapshot(make_zip(snapshot()), REGISTRY)

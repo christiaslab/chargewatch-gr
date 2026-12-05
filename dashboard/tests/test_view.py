@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 
 from stale import StaleSummary
-from view import TOKENS, chart_spec, hero, percent, table_rows
+from view import TOKENS, chart_spec, hero, percent, registry_note, table_rows
 
 OPERATORS = [
     StaleSummary("BLK", charge_points=40, stale=30, unknown=0),
@@ -53,6 +53,22 @@ def test_table_rows_keep_unknown_and_missing_share():
     assert rows == [
         {"Operator": "XYZ", "Stale share": None, "Charge points": 5, "Stale": 0, "Unknown": 5}
     ]
+
+
+def test_registry_note_states_both_counts_in_plain_words():
+    assert registry_note(41, 3) == (
+        "41 unpublished locations excluded; 3 locations in the live feed are missing from "
+        "the registry file and are kept."
+    )
+    assert registry_note(1234, 0).startswith("1,234 unpublished locations excluded; 0 ")
+
+
+def test_registry_note_uses_the_singular_for_one():
+    assert registry_note(1, 1) == (
+        "1 unpublished location excluded; 1 location in the live feed is missing from "
+        "the registry file and is kept."
+    )
+    assert registry_note(0, 1).startswith("0 unpublished locations excluded; 1 location ")
 
 
 def test_table_rows_list_the_largest_networks_first():
