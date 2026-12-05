@@ -17,7 +17,7 @@ Reports are handled on a best-effort basis, with acknowledgement within 7 days.
 ## Scope
 
 The data served by this project comes from a public Greek government open-data feed.
-The repository holds no secrets — credentials live in Google Secret Manager, not in
+The repository holds no secrets: credentials live in Google Secret Manager, not in
 code or config here.
 
 The upstream feed itself (its infrastructure, availability, or data quality) is out of
