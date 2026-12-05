@@ -210,3 +210,105 @@ kit's copies and Dependabot's author email is listed under `bot_authors`; the be
 same, now digest-checked by the kit. The project's own test of the exemption
 (`scripts/test_commit_hygiene_bots.py`) was removed in 2026-12: it targeted the retired
 project copy, no longer ran, and the kit's `scripts/test_commit_hygiene.py` covers `bot_authors`.
+
+---
+
+*#17-24 added 2026-12-05. They record the owner rulings of 2026-12-04; #22 holds two of
+them. #1-16 above are untouched.*
+
+### 17. No park and the orchestration experiment
+Ruled 2026-12-04: the project does not park after M1. It becomes the proving ground for
+unattended orchestration. The order of work is this warm-up arc, then the operator
+data-quality scorecard, then a separate dev cloud project, then M2.
+
+The project guidance and `docs/roadmap.md` describe a pause point after M1. Where they
+do, this ruling governs: the project does not pause there. Both texts stay as written
+until the owner updates them.
+
+*Open item:* where the separate dev cloud project sits in `docs/roadmap.md`, and whether
+it is the second environment that triggers #12, is open, pending the owner.
+
+### 18. Attribution: no trailers, the author is whoever did the work
+Ruled 2026-12-04: commit messages carry no attribution trailers. The commit author is
+whoever did the work: a cloud session commits under its own identity, local work under
+the owner's.
+
+`policies/contribution.md`, "Commit authors", has two clauses: a session that commits
+sets the author to the person responsible for the change, and the maintainer treats an
+assistant author as a finding. The readiness scan lists the session identity under that
+sentence as G3 and W4 (`docs/audits/readiness-scan-2026-12.md`). In this project the
+ruling governs both clauses: a commit authored under a session's identity is not a
+finding. The policy file stays as the kit ships it. No history is rewritten. The
+commit-history check keeps its scope: it judges message lines, and reads the author email
+only for the `bot_authors` exemption of #16; it does not judge the author identity.
+
+### 19. Arc pull request flow
+Ruled 2026-12-04: an arc runs several increments on one branch, with one pull request.
+The owner merges it with a rebase merge, so each increment's commit reaches `main` as its
+own commit.
+
+`policies/worktree-flow.md` rule 1 says two increments never share a branch. An arc is
+the declared exception: its increments share the arc's branch. Outside an arc, rule 1
+applies unchanged. The policy file stays as the kit ships it.
+
+### 20. Isolation: acknowledged-unguarded for now
+Ruled 2026-12-04: the isolation mode is `acknowledged-unguarded` for now. Real isolation
+comes later, on separate hardware.
+
+`adapters/project-spec.yaml` records `isolation: acknowledged-unguarded` with the owner's
+acknowledgement dated 2026-12-04. No sandbox guards the sessions, and the specification
+says so rather than claim a guard that does not exist.
+
+*Open item:* when the separate hardware arrives, and which isolation mode then applies,
+is open, pending the owner.
+
+### 21. Readiness scan
+Ruled 2026-12-04: the readiness scan has four categories. Its public part lives in
+`docs/audits/`. Exposure findings never enter the repository.
+
+The first scan is `docs/audits/readiness-scan-2026-12.md`. Its exposure findings go to the
+owner in the run's report, not into any file in the repository.
+
+*Open item:* the ruling does not name the four categories. The set the first scan uses
+(exposure, guards and verification, record consistency, public wording) is provisional,
+pending the owner.
+
+### 22. Arc-level briefs and the overnight rule
+Ruled 2026-12-04: the owner approves one brief per arc, naming its goal, scope, owned
+paths, out of scope and verification. The control room runs the arc end to end, and
+review comes after.
+
+The overnight rule, as the arc brief states it: a reversible choice inside owned paths
+takes the conservative default, is recorded as provisional, and work continues. Anything
+else parks the task. A check that fails after 3 attempts parks the task.
+
+The first arc-level brief is `tasks/kit-54-upgrade.json`.
+
+*Consequence:* `contracts/task-contract.yaml` says a brief bounds one unit of work. For an
+arc the unit is the arc, and its increments are listed in the brief's note. The contract
+file stays as the kit ships it.
+
+*Open item:* how the owner confirms or reverses a provisional choice after the run is
+open, pending the owner.
+
+### 23. Infra boundary
+Ruled 2026-12-04: unattended runs are code only. Provisioning is queued as scripts the
+owner runs. An unattended run never touches the production cloud project.
+
+The arc brief applies it: its out-of-scope list excludes any call to the cloud provider's
+command-line tools or API, any deploy, and any change to the raw bucket.
+
+*Consequence:* the logger runs in the production cloud project, so this boundary keeps
+every unattended run out of the ingestion path.
+
+*Open item:* whether an unattended run may act on the separate dev cloud project of #17,
+once it exists, is open, pending the owner.
+
+### 24. Backlog
+Ruled 2026-12-04: the backlog is `docs/BACKLOG.md`, with the columns Item, Lane,
+Priority, Status and Record. Its rows link their briefs under `tasks/`. `docs/roadmap.md`
+keeps the milestone order.
+
+The file arrives in increment 5 of the warm-up arc.
+
+*Open item:* the allowed values of Lane, Priority and Status are open, pending the owner.
