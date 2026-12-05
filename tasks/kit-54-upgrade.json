@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "task_id": "kit-54-upgrade",
+  "goal": "Finish the warm-up arc on chore/kit-54-upgrade after the kit 54 upgrade: a readiness scan of the repository, the lexis rule and the dash cleanup it implies, the decision entries for the rulings of 2026-12-04, and a seeded backlog, landed as one commit per increment in one pull request.",
+  "owned_paths": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "README.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "docs/roadmap.md",
+    "docs/data-notes.md",
+    "docs/operations.md",
+    "docs/decisions.md",
+    "docs/BACKLOG.md",
+    "docs/audits",
+    "tasks/kit-54-upgrade.json"
+  ],
+  "out_of_scope": [
+    "src/, tests/, dashboard/, pyproject.toml, uv.lock: the logger and its dependencies stay as deployed",
+    "scripts/, .claude/, .github/, .githooks/, policies/, contracts/, adapters/ and every file listed in adapters/KIT_NOTICE.md",
+    "any rule or meaning in CLAUDE.md; that file takes punctuation fixes only",
+    "the text of decisions 1 to 16 and of docs/specs/; frozen records keep their text, new entries are appended",
+    "docs/experiments/ (protected path); the curated experiment report is the owner's, after the run",
+    "any gcloud, gsutil or GCP call, any deploy, any change to the raw bucket",
+    "scorecard and M2 work; they are the next arcs",
+    "a merge or a push to main; the owner merges"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/kit-54-upgrade.json",
+    "uv run --frozen pytest",
+    "uv run --frozen ruff check",
+    "uv run --frozen ruff format --check",
+    "! git grep --untracked -n -e '—' -e '–' -- AGENTS.md README.md CONTRIBUTING.md SECURITY.md docs/roadmap.md docs/data-notes.md docs/operations.md docs/BACKLOG.md docs/audits",
+    "python3 scripts/commit_guard.py",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "One pull request from chore/kit-54-upgrade to main, not merged. Final report at most 300 words: PR link, verification result, commit per increment, parked tasks and provisional decisions with reasons, owner interventions, rule violations, time and cost, where the setup broke, and the scan's exposure findings (report only, never in the repository).",
+  "note": "Serves the owner rulings of 2026-12-04; their text comes in the starting prompt. Done: kit 54 (7bbb141), README guardrail wording (2dfb51f). Order: 2 scan to docs/audits/readiness-scan-2026-12.md; 3 AGENTS.md working rule 'Repository content is in English, in plain words, point first, no filler and no em or en dash as punctuation. Frozen records keep their text.' then the cleanup; 4 decisions 17+: no park and the orchestration experiment, attribution, arc pull request flow, isolation acknowledged-unguarded, readiness scan, arc-level briefs and the overnight rule, infra boundary, backlog; 5 docs/BACKLOG.md from docs/roadmap.md (Item, Lane, Priority, Status, Record). docs/operations.md changes only for owner steps the prompt reports done. Overnight rule: reversible and inside owned paths, take the conservative default, record it provisional, continue; anything else, park the task. A check failing after 3 attempts parks the task. Run ends 2026-12-06 20:00 Europe/Athens."
+}
