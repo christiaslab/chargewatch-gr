@@ -27,6 +27,7 @@ It must print `"result": "PASS"`. Do not weaken a check to make it pass; report 
 
 ## Working rules
 
+- **Language.** Repository content is in English, in plain words, point first, no filler and no em or en dash as punctuation. Frozen records keep their text.
 - **Bounded tasks.** A task names its goal, the files it may write, what is out of scope, and the commands that prove it is done. Work that grows beyond that stops and reports.
 - **Explicit write scope.** Write only inside the declared files and directories.
 - **Verification before completion.** A claim that work was done is not evidence. Run the check above and quote the result.

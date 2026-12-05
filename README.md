@@ -159,7 +159,7 @@ Contributions follow [`CONTRIBUTING.md`](CONTRIBUTING.md); security reports go t
 ## Data source and licence
 
 Source: Ministry of Infrastructure and Transport, Μ.Υ.Φ.Α.Η. registry,
-[public open data](https://electrokinisi.yme.gov.gr/public/HelpMyfah/PublicData/) — the
+[public open data](https://electrokinisi.yme.gov.gr/public/HelpMyfah/PublicData/): the
 dynamic (status) and static (inventory) files. The publisher states no licence or rate
 limit for these files. This repository therefore contains **no feed data**: the archive is
 kept in a private bucket, and only code, documentation and measured summary statistics are

@@ -14,12 +14,12 @@ and for much of the product thesis.
 Docs: `https://electrokinisi.yme.gov.gr/public/HelpMyfah/PublicData/`
 No stated licence or rate limit. Contact: `dteo@yme.gov.gr`.
 
-Both files are UTF-8 **with BOM** — parse with `utf-8-sig`.
+Both files are UTF-8 **with BOM**: parse with `utf-8-sig`.
 
 ## Format
 
 The payload is **OCPI** (Open Charge Point Interface), the EU standard: `country_code`,
-`party_id`, `evses[]`, `evse_id`, `status`, `connectors[]`. This matters strategically —
+`party_id`, `evses[]`, `evse_id`, `status`, `connectors[]`. This matters strategically:
 the parser generalises to any AFIR-compliant National Access Point in the EU, not just
 Greece.
 
@@ -32,13 +32,13 @@ Top level: `{"Locations": [...], "status": "ok", "statusDesc": "success"}`
 | Locations | 4,252 | 4,251 |
 | EVSEs | 9,940 (9,662 distinct uid) | 9,939 |
 | Connectors | 10,198 | 10,197 |
-| Operators (`party_id`) | 35 | — |
+| Operators (`party_id`) | 35 | not recorded |
 | Size | 26 MB raw / 644 KB gzip | 38 MB raw |
 
 Projected raw volume: **3.75 GB/day, 1.37 TB/year** uncompressed; ~93 MB/day,
 ~34 GB/year gzipped.
 
-## Finding 1 — status is widely stale
+## Finding 1: status is widely stale
 
 `last_updated` spans **2024-02-27 → 2026-09-19 (935 days)** in a feed advertised as
 real-time.
@@ -68,9 +68,9 @@ Per operator (EVSE count, median age, p90 age):
 | BLK | 501 | 77.4 h | **8,793 h (366 d)** |
 | FRZ | 136 | 178.7 h | 6,866 h |
 
-PPC runs a genuine real-time feed. NRG — the second largest — has a two-day median.
+PPC runs a genuine real-time feed. NRG, the second largest, has a two-day median.
 
-## Finding 2 — some operators bulk-stamp `last_updated`
+## Finding 2: some operators bulk-stamp `last_updated`
 
 Distinct timestamp values per operator:
 
@@ -85,10 +85,10 @@ Distinct timestamp values per operator:
 LDL writes `last_updated` = *when I pushed the file*, not *when the status changed*.
 
 **Consequence:** `last_updated` cannot be used as a change signal. Transitions must be
-detected by diffing consecutive snapshots — which is precisely why an independently
+detected by diffing consecutive snapshots, which is precisely why an independently
 captured archive is more valuable than the feed itself.
 
-## Finding 3 — tariffs are present, coverage is bimodal
+## Finding 3: tariffs are present, coverage is bimodal
 
 `connectors[].\_openapiTariffs` carries full OCPI pricing with component types
 `ENERGY`, `TIME`, `FLAT`, `PARKING_TIME`.
@@ -108,7 +108,7 @@ Roughly half the market by connector count yields a national retail charging pri
 series. Combined with ENTSO-E wholesale prices this gives a retail-vs-wholesale margin
 index that nobody currently publishes.
 
-## Finding 4 — duplicate EVSEs with conflicting status
+## Finding 4: duplicate EVSEs with conflicting status
 
 **256 uids appear in two locations; 69 of those disagree on status.** 259 locations
 affected.
@@ -119,10 +119,10 @@ GR-PPC-E0000002033-2
   loc Scs42741-L | G304 AB Perissos | AVAILABLE | ts 2026-09-19   <- live
 ```
 
-Same charger, same name, two location ids — one was migrated and the old record was
+Same charger, same name, two location ids: one was migrated and the old record was
 never removed. This is an entity-resolution problem the upstream registry has not solved.
 
-## Finding 5 — the static file adds the physical picture
+## Finding 5: the static file adds the physical picture
 
 | Power band | Connectors | Share |
 |---|---|---|
@@ -151,24 +151,24 @@ DC share by operator, which is why uptime comparisons must be normalised:
 DC hardware fails materially more often than AC. Without this dimension, BLK looks
 unfairly good and HEC unfairly bad.
 
-## Finding 6 — assorted defects the validator must catch
+## Finding 6: assorted defects the validator must catch
 
 - **The two feeds disagree on membership.** One location exists only in dynamic:
   `GR-EMU-S3939835635845136110736419-L`. Use an outer join with a quarantine table.
-- `publish: false` on **41 locations** — must be filtered.
+- `publish: false` on **41 locations**: must be filtered.
 - `parking_type` missing on **32%**.
 - `state` contains junk such as `"Good state"` instead of a region.
 - City names are inconsistent across two alphabets: `Athens` 99, `Αθήνα` 42,
   `Athina` 33; `Thessaloniki` 61, `ΘΕΣΣΑΛΟΝΙΚΗ` 28. Needs Greek→Latin normalisation
   and a crosswalk to ELSTAT regions.
-- `energy_mix` present on **1,617 locations** — renewable share per site. Keep it; it
+- `energy_mix` present on **1,617 locations**: renewable share per site. Keep it; it
   is a future "green charging" angle.
 - The static file also carries `status`, but at daily freshness. **Ignore it entirely.**
 - All 4,251 static coordinates parse and fall inside Greece. No cleaning needed there.
 
 ## Join key
 
-`(location_id, evse_uid)` — covers 9,939 of 9,940. Never `evse_uid` alone, per Finding 4.
+`(location_id, evse_uid)`: covers 9,939 of 9,940. Never `evse_uid` alone, per Finding 4.
 
 ## Second source: ENTSO-E
 
