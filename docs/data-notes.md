@@ -156,7 +156,9 @@ unfairly good and HEC unfairly bad.
 
 - **The two feeds disagree on membership.** One location exists only in dynamic:
   `GR-EMU-S3939835635845136110736419-L`. Use an outer join with a quarantine table.
-- `publish: false` on **41 locations**: must be filtered.
+- `publish: false` on **41 locations**: must be filtered. On 2026-12-05 the live dashboard
+  counted **44**, so the figure drifts. The flag exists only in the static file: the dynamic
+  feed has no `publish` field, so filtering needs the static file.
 - `parking_type` missing on **32%**.
 - `state` contains junk such as `"Good state"` instead of a region.
 - City names are inconsistent across two alphabets: `Athens` 99, `Αθήνα` 42,
