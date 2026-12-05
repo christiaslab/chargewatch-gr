@@ -128,22 +128,22 @@ holds a secret; the service authenticates as its own service account.
 Each deployed revision, and every known gap or irregular object in the archive, is
 recorded in [`docs/operations.md`](docs/operations.md).
 
-## How it is developed
+## Development guardrails
 
-The project is built with AI-assisted coding (Claude Code) under a guardrail kit I wrote,
-installed here from its origin repository:
+The repository carries a guardrail kit, installed from its origin repository and pinned by
+digest:
 
-- **Claude Code hooks** (`.claude/settings.json`, `scripts/hooks/`): a session banner, and
-  a pre-tool guard that blocks any edit or shell command carrying a secret-like value and
-  any read or search of a secret-bearing file. Permissions deny direct pushes, `curl` and
+- **Editor hooks and permissions** (`.claude/settings.json`, `scripts/hooks/`): a session
+  banner, and a pre-tool guard that blocks any edit or shell command carrying a secret-like
+  value and any read or search of a secret-bearing file. Permissions deny direct pushes, `curl` and
   `rm -rf`, and bypass mode is disabled; branches are published only through
   `scripts/push_increment.py`, which runs the verification first and never merges.
 - **Secrets and commit guards** (`scripts/commit_guard.py`, `scripts/commit_rules.py`):
   before a commit, the staged snapshot is checked for secret-like values, private
   identifiers, unexpected binaries, local instruction files, `.env` files and gitignored
   paths.
-- **Commit-history check**: no attribution trailers or generated-by lines anywhere in the
-  history.
+- **Commit-history check** (`scripts/commit_hygiene.py`): no attribution trailers or
+  generated-by lines anywhere in the history.
 - **CI**: `ci.yml` runs lint, format check and tests; `verify.yml` runs
   `scripts/verify_kit.py`, which checks all of the above and that the kit files still match
   the digests in `adapters/KIT_NOTICE.md`.
