@@ -169,4 +169,4 @@ Wholesale electricity prices from the ENTSO-E Transparency Platform are planned 
 second source and are not yet ingested.
 
 The code is licensed under the Apache License 2.0; see [`LICENSE`](LICENSE). The kit files
-listed in `adapters/KIT_NOTICE.md` are under the MIT licence stated there.
+listed in `adapters/KIT_NOTICE.md` are under the Apache License 2.0, as stated there.

@@ -1,6 +1,6 @@
 # Working guidance for chargewatch-gr
 
-Status: installed from the PAES portable kit at origin commit `84648bdfb9eb`; edit freely, this file belongs to chargewatch-gr
+Status: installed from the PAES portable kit, whose version and origin commit `adapters/KIT_NOTICE.md` records; edit freely, this file belongs to chargewatch-gr
 
 ## Read first
 
@@ -13,7 +13,7 @@ Status: installed from the PAES portable kit at origin commit `84648bdfb9eb`; ed
 | Publishing an increment through the one allowed push path | [.claude/skills/publish-increment/SKILL.md](.claude/skills/publish-increment/SKILL.md) |
 | Kit origin and digests | [adapters/KIT_NOTICE.md](adapters/KIT_NOTICE.md) |
 | Project specification: roles, verification command, hand-off, integration path, limits | [adapters/project-spec.yaml](adapters/project-spec.yaml) |
-| Latest session hand-off and open items | (none yet) |
+| Latest session hand-off and open items | Private and ignored by git; no pointer |
 
 ## Verification
 

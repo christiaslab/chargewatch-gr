@@ -107,7 +107,12 @@ archive, content, and lead generation.
 |---|---|
 | Feed terms of use are unstated | Email `dteo@yme.gov.gr` before any commercial phase |
 | Feed schema will change | M3 contracts fail; the logger keeps writing (decision #15). DuckLake schema evolution earns its place |
-| Dead-man's switch is itself misconfigured | Only caught by testing it: pause the Scheduler once and wait for the email |
 | Claude model availability in `europe-west1` | Check before the report agent, now the first Claude consumer (decision #9) |
-| Run time > 60s pushes out of free tier | First days of M1 in production |
 | Solo capacity (~5-8 h/week) stalls progress | Mitigated by shipping publicly at the scorecard, not at launch; and by the pause point (stopping costs nothing after M1) |
+
+Closed 2026-12-05, with evidence in `docs/specs/m1-logger.md` section 11:
+
+- **Dead-man's switch is itself misconfigured.** The real upstream outage of 2026-11-23
+  fired and resolved the alert with the production filter.
+- **Run time > 60s pushes out of free tier.** p50 `duration_ms` was 310 over 30 runs,
+  re-checked 2026-12-04.

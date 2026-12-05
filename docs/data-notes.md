@@ -36,7 +36,8 @@ Top level: `{"Locations": [...], "status": "ok", "statusDesc": "success"}`
 | Size | 26 MB raw / 644 KB gzip | 38 MB raw |
 
 Projected raw volume: **3.75 GB/day, 1.37 TB/year** uncompressed; ~93 MB/day,
-~34 GB/year gzipped.
+~34 GB/year gzipped. These sizes were measured with gzip. The archive stores each file as
+served (`.json.zip`, decision #5), so its size on disk differs.
 
 ## Finding 1: status is widely stale
 
