@@ -35,6 +35,31 @@ published. Ids are matched as text with surrounding spaces removed, and the two 
 are over distinct location ids. A static file that lists no locations, or none of the live
 ones, is treated as unreadable.
 
+## Operator scorecard (`scorecard.py`)
+
+Pure functions, not yet on the page. `build_scorecard(dynamic_zip, static_zip, now)` takes
+one dynamic snapshot, the static file and the fetch time, and returns one row per operator
+(`party_id` only) plus the unpublished and unmatched location counts. It applies the same
+publish filter and `(location_id, evse_uid)` grain as the stale share, through
+`stale.published_evses`. Each column is its own measurement; there is no composite score.
+
+- **Freshness:** stale share over 24 hours, with median and p90 age in hours. A missing or
+  unreadable `last_updated` is counted as unknown and left out of the share and the ages.
+  The stale and unknown counts come from `stale.stale_share_by_operator`, so they match
+  the stale-share page.
+- **Bulk stamping:** distinct `last_updated` values over charge points with a readable one.
+  Near 1 means per-EVSE stamps; near 0 means one stamp for many EVSEs (finding 2).
+- **Tariff coverage:** share of dynamic connectors whose `_openapiTariffs` is non-empty.
+- **Duplicate uids:** uids at two or more published locations of the same operator, and
+  how many of those report a different dynamic status across them (finding 4). A uid shared
+  across operators is a collision of short ids and does not count.
+- **DC share, context only:** `power_type` from the static file, joined on
+  `(location_id, evse_uid, connector id)`. Connectors the static file does not match are
+  counted as unmatched and left out of the share, never guessed. Read the other columns
+  against it (finding 5); it is not a quality measure.
+
+The static file supplies `publish` and `power_type` only; its `status` is ignored.
+
 ## Run
 
 From the repository root:
@@ -44,7 +69,9 @@ uv run --project dashboard streamlit run dashboard/app.py
 uv run --project dashboard pytest dashboard/tests
 ```
 
-The tests use in-memory synthetic snapshots and static files and never touch the network.
+The stale-share tests use in-memory synthetic snapshots; the scorecard tests and a few
+stale-share tests use a small fixture trimmed from one real capture
+(`tests/fixtures/SOURCE.md`). No test touches the network.
 
 ### Hosting
 
@@ -67,8 +94,8 @@ is kept):
 
 `https://electrokinisi.yme.gov.gr/public/static_files/GR.IDRO.static.data.latest.json.zip`
 
-The feeds have no stated licence. Nothing is stored: no snapshot is written to disk or
-committed to this repository.
+The feeds have no stated licence. Nothing is stored: the page writes no snapshot to disk,
+and the repository holds only the trimmed test fixture, 32 locations from one capture.
 
 ## Caveat
 

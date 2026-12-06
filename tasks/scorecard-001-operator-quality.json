@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "task_id": "scorecard-001-operator-quality",
+  "goal": "Add dashboard/scorecard.py: a per-operator data-quality table from one dynamic snapshot after the publish filter: stale share over 24 h with median and p90 age (a), distinct last_updated per EVSE (b), tariff coverage per connector (c), uids at two or more locations of one operator and those with conflicting status (d), DC share as context, never a score (h), with power_type from the static file. Tested on a real fixture trimmed from one public snapshot.",
+  "owned_paths": [
+    "dashboard/scorecard.py",
+    "dashboard/tests/test_scorecard.py",
+    "dashboard/stale.py",
+    "dashboard/tests/test_stale.py",
+    "dashboard/tests/fixtures/",
+    "dashboard/README.md",
+    "README.md",
+    "docs/decisions.md",
+    "tasks/scorecard-001-operator-quality.json"
+  ],
+  "out_of_scope": [
+    "dashboard/app.py, dashboard/view.py and their tests: the page is increment 2",
+    "any change to the behaviour or signature of an existing function in dashboard/stale.py; test_stale.py passes unedited before new tests are added",
+    "dashboard/pyproject.toml and dashboard/uv.lock: no new dependency",
+    "any change under src/, tests/ or the root pyproject.toml",
+    "any static field other than publish and power_type; the static status is ignored entirely",
+    "any network call in a test; any read from GCS, the lake or Postgres",
+    "company names; operators are named by party_id only",
+    "a composite score, weights or any uptime or availability ranking",
+    "any metric over time or any transition count",
+    "in README.md and docs/decisions.md, anything beyond the fixture's licence position",
+    "every file pinned by a digest in adapters/KIT_NOTICE.md",
+    "any merge; the maintainer merges"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/scorecard-001-operator-quality.json",
+    "uv run --project dashboard pytest dashboard/tests",
+    "uv run --frozen pytest",
+    "uv run --frozen ruff check",
+    "uv run --frozen ruff format --check",
+    "python3 scripts/verify_kit.py",
+    "python3 scripts/push_increment.py"
+  ],
+  "hand_back": "The pull-request URL printed by the push script, and the scorecard table computed on the fixture: per operator the charge points, stale share, median and p90 age, distinct timestamps per EVSE, tariff coverage, duplicate and conflicting uids, DC share with unmatched connectors, plus the unpublished and unmatched location counts. Not merged.",
+  "note": "Rulings 2026-12-05 and 2026-12-06: metrics a, b, c, d, h; static file for publish and power_type only; DC share a context column; 24 h kept; two increments; the real fixture is committed and README.md plus decision 26 say why. Grain (location_id, evse_uid). d: a uid at two or more published locations of the same operator; conflicting when their dynamic status differs. h joins power_type on (location_id, evse_uid, connector id), both uids stripped; unmatched connectors counted, never guessed; stop if most miss. Fixture: public feeds fetched once by hand, plain JSON under 300 KB, operators that hit unpublished, duplicate uid, dynamic-only location (one omitted from static on purpose), bulk stamps, both tariff modes and DC; static rows keep only the fields read; SOURCE.md records URLs, capture time UTC and selection. now is a parameter."
+}

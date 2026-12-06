@@ -1,0 +1,1371 @@
+{
+ "Locations": [
+  {
+   "id": "GR-PPC-Scs32622-L",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000002027-1",
+     "connectors": [
+      {
+       "id": "112844",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E000100327-1",
+     "connectors": [
+      {
+       "id": "119074",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002493-1",
+     "connectors": [
+      {
+       "id": "145585",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-RHA-79-1",
+     "connectors": [
+      {
+       "id": "148879",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-PPC-Scs32623-L",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000001990-2",
+     "connectors": [
+      {
+       "id": "112845",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000001990-1",
+     "connectors": [
+      {
+       "id": "112846",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002082-2",
+     "connectors": [
+      {
+       "id": "112847",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002082-1",
+     "connectors": [
+      {
+       "id": "112848",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002086-2",
+     "connectors": [
+      {
+       "id": "112849",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002086-1",
+     "connectors": [
+      {
+       "id": "112850",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-PPC-Scs32625-L",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-PPC-EACW2245020S5054-1",
+     "connectors": [
+      {
+       "id": "112856",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-ETACW2241922T5144-1",
+     "connectors": [
+      {
+       "id": "138583",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-ETACW2241922T5161-1",
+     "connectors": [
+      {
+       "id": "138584",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-ETACW2241922T5153-1",
+     "connectors": [
+      {
+       "id": "141104",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-PPC-Scs32626-L",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000002146-1",
+     "connectors": [
+      {
+       "id": "112859",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002146-2",
+     "connectors": [
+      {
+       "id": "112860",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E000100341-1",
+     "connectors": [
+      {
+       "id": "132519",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E000100348-1",
+     "connectors": [
+      {
+       "id": "132520",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E000100349-1",
+     "connectors": [
+      {
+       "id": "132521",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E000100296-1",
+     "connectors": [
+      {
+       "id": "134540",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-PPC-Scs32627-L",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000002803-1",
+     "connectors": [
+      {
+       "id": "112861",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002803-2",
+     "connectors": [
+      {
+       "id": "112862",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-PPC-Scs32628-L",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-PPC-ETACW2245120T0032-1",
+     "connectors": [
+      {
+       "id": "112863",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-ETACW2245120T0007-1",
+     "connectors": [
+      {
+       "id": "112864",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-ETACW2245120T0026-1",
+     "connectors": [
+      {
+       "id": "112865",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-ETACW2245120T0030-1",
+     "connectors": [
+      {
+       "id": "112866",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0002000733-1",
+     "connectors": [
+      {
+       "id": "122978",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0002000733-2",
+     "connectors": [
+      {
+       "id": "122979",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-PPC-Scs32629-L",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000002289-2",
+     "connectors": [
+      {
+       "id": "112867",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002289-1",
+     "connectors": [
+      {
+       "id": "112868",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-PPC-Scs32630-L",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000001954-2",
+     "connectors": [
+      {
+       "id": "112869",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000001954-1",
+     "connectors": [
+      {
+       "id": "112870",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002204-2",
+     "connectors": [
+      {
+       "id": "112871",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002204-1",
+     "connectors": [
+      {
+       "id": "112872",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-PPC-Scs32624-L",
+   "publish": false,
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000002033-2",
+     "connectors": [
+      {
+       "id": "112851",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002033-1",
+     "connectors": [
+      {
+       "id": "112852",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002073-2",
+     "connectors": [
+      {
+       "id": "112853",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002073-1",
+     "connectors": [
+      {
+       "id": "112854",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002584-1",
+     "connectors": [
+      {
+       "id": "119033",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002584-2",
+     "connectors": [
+      {
+       "id": "119034",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-PPC-Scs32693-L",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000001996-2",
+     "connectors": [
+      {
+       "id": "113116",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000001996-1",
+     "connectors": [
+      {
+       "id": "113117",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002115-2",
+     "connectors": [
+      {
+       "id": "113118",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002115-1",
+     "connectors": [
+      {
+       "id": "113119",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002078-2",
+     "connectors": [
+      {
+       "id": "113120",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002078-1",
+     "connectors": [
+      {
+       "id": "113121",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002394-2",
+     "connectors": [
+      {
+       "id": "113122",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002394-1",
+     "connectors": [
+      {
+       "id": "113123",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002193-2",
+     "connectors": [
+      {
+       "id": "113124",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002193-1",
+     "connectors": [
+      {
+       "id": "113125",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000001996-3",
+     "connectors": [
+      {
+       "id": "145612",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000001996-4",
+     "connectors": [
+      {
+       "id": "145613",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000001996-5",
+     "connectors": [
+      {
+       "id": "145616",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000001996-6",
+     "connectors": [
+      {
+       "id": "145617",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-87-1",
+     "connectors": [
+      {
+       "id": "147248",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-87-2",
+     "connectors": [
+      {
+       "id": "147249",
+       "power_type": "DC"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-PPC-Scs43190-L",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000001996-1",
+     "connectors": [
+      {
+       "id": "148835",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000001996-2",
+     "connectors": [
+      {
+       "id": "148836",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000001996-3",
+     "connectors": [
+      {
+       "id": "148837",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000001996-4",
+     "connectors": [
+      {
+       "id": "148838",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000001996-5",
+     "connectors": [
+      {
+       "id": "148839",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000001996-6",
+     "connectors": [
+      {
+       "id": "148840",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002115-1",
+     "connectors": [
+      {
+       "id": "148841",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002115-2",
+     "connectors": [
+      {
+       "id": "148842",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-PPC-Scs32679-L",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000002935-2",
+     "connectors": [
+      {
+       "id": "113063",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002935-1",
+     "connectors": [
+      {
+       "id": "113064",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002938-1",
+     "connectors": [
+      {
+       "id": "113065",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002938-2",
+     "connectors": [
+      {
+       "id": "113066",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002839-1",
+     "connectors": [
+      {
+       "id": "113067",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002839-2",
+     "connectors": [
+      {
+       "id": "113068",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002774-1",
+     "connectors": [
+      {
+       "id": "113069",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000002774-2",
+     "connectors": [
+      {
+       "id": "113070",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000003050-1",
+     "connectors": [
+      {
+       "id": "113071",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0000003050-2",
+     "connectors": [
+      {
+       "id": "113072",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0002000900-1",
+     "connectors": [
+      {
+       "id": "143312",
+       "power_type": "AC_3_PHASE"
+      },
+      {
+       "id": "143314",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0002000900-2",
+     "connectors": [
+      {
+       "id": "143313",
+       "power_type": "AC_3_PHASE"
+      },
+      {
+       "id": "143315",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0002000909-1",
+     "connectors": [
+      {
+       "id": "143316",
+       "power_type": "AC_3_PHASE"
+      },
+      {
+       "id": "143318",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-E0002000909-2",
+     "connectors": [
+      {
+       "id": "143317",
+       "power_type": "AC_3_PHASE"
+      },
+      {
+       "id": "143319",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-76-1",
+     "connectors": [
+      {
+       "id": "146974",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-76-2",
+     "connectors": [
+      {
+       "id": "146975",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-89-1",
+     "connectors": [
+      {
+       "id": "147529",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-89-2",
+     "connectors": [
+      {
+       "id": "147530",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-90-1",
+     "connectors": [
+      {
+       "id": "147531",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-90-2",
+     "connectors": [
+      {
+       "id": "147532",
+       "power_type": "DC"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-NRG-S10",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "07527675-eff2-442a-930b-a17579e521c7",
+     "connectors": [
+      {
+       "id": "07527675-eff2-442a-930b-a17579e521c7",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "8c15dcfb-f367-4bbc-a042-ffa472d9b75c",
+     "connectors": [
+      {
+       "id": "8c15dcfb-f367-4bbc-a042-ffa472d9b75c",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "86ba73ee-9841-4767-9ab5-968848b27353",
+     "connectors": [
+      {
+       "id": "86ba73ee-9841-4767-9ab5-968848b27353",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-NRG-S100",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "84f98e87-d7e8-41e6-af8d-6a8877fc7dc4",
+     "connectors": [
+      {
+       "id": "84f98e87-d7e8-41e6-af8d-6a8877fc7dc4",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "4918e5de-5598-413a-88d7-4ffe5f281673",
+     "connectors": [
+      {
+       "id": "4918e5de-5598-413a-88d7-4ffe5f281673",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "d5600760-3ac9-415d-bd1a-702996e2a794",
+     "connectors": [
+      {
+       "id": "d5600760-3ac9-415d-bd1a-702996e2a794",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "77dda985-f759-42ff-8d1b-ff71928e92f0",
+     "connectors": [
+      {
+       "id": "77dda985-f759-42ff-8d1b-ff71928e92f0",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "4a3d155d-7cbb-475f-bd33-8fec181e5d79",
+     "connectors": [
+      {
+       "id": "4a3d155d-7cbb-475f-bd33-8fec181e5d79",
+       "power_type": "DC"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-NRG-S1001",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "4e4f3a18-e7ea-4940-bd1f-34a4dd3ac515",
+     "connectors": [
+      {
+       "id": "4e4f3a18-e7ea-4940-bd1f-34a4dd3ac515",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "35fc81bb-0564-495d-aebd-8c7415bb34d7",
+     "connectors": [
+      {
+       "id": "35fc81bb-0564-495d-aebd-8c7415bb34d7",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-NRG-S1002",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "8d76a194-0872-46d0-9a8e-6d700666aedc",
+     "connectors": [
+      {
+       "id": "8d76a194-0872-46d0-9a8e-6d700666aedc",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-NRG-S1003",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "557b179f-707a-4e37-bf54-7ee806d28a33",
+     "connectors": [
+      {
+       "id": "557b179f-707a-4e37-bf54-7ee806d28a33",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "4666d47f-3b59-46a5-97ee-7744528ea83c",
+     "connectors": [
+      {
+       "id": "4666d47f-3b59-46a5-97ee-7744528ea83c",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "520514d9-0ee3-4c3c-bd2c-0d5ca7bf4a5c",
+     "connectors": [
+      {
+       "id": "520514d9-0ee3-4c3c-bd2c-0d5ca7bf4a5c",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "dbe9e889-67f7-4e9b-b1bc-80d4f0623c7f",
+     "connectors": [
+      {
+       "id": "dbe9e889-67f7-4e9b-b1bc-80d4f0623c7f",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-NRG-S1004",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "5450",
+     "connectors": [
+      {
+       "id": "bc8c5ae6-3901-427f-8151-466afde9d56d",
+       "power_type": "AC_3_PHASE"
+      },
+      {
+       "id": "27c99fea-903e-46dd-956d-23fbd9ce0544",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "bc8c5ae6-3901-427f-8151-466afde9d56d",
+     "connectors": [
+      {
+       "id": "bc8c5ae6-3901-427f-8151-466afde9d56d",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "27c99fea-903e-46dd-956d-23fbd9ce0544",
+     "connectors": [
+      {
+       "id": "27c99fea-903e-46dd-956d-23fbd9ce0544",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-NRG-S1005",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "a14f7834-972b-4579-a199-7c922e42a387",
+     "connectors": [
+      {
+       "id": "a14f7834-972b-4579-a199-7c922e42a387",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "ebc4d9f1-c059-4a89-99cf-8ce6a92c0d5d",
+     "connectors": [
+      {
+       "id": "ebc4d9f1-c059-4a89-99cf-8ce6a92c0d5d",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-NRG-S1006",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "ccf38ca7-faad-4759-8bc0-2988ae4dd0a4",
+     "connectors": [
+      {
+       "id": "ccf38ca7-faad-4759-8bc0-2988ae4dd0a4",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "87427409-8298-46ae-92c2-d134f4b69c05",
+     "connectors": [
+      {
+       "id": "87427409-8298-46ae-92c2-d134f4b69c05",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-NRG-S16",
+   "publish": false,
+   "evses": [
+    {
+     "uid": "9e2e642c-50af-4c31-853a-14a2eb19ce65",
+     "connectors": [
+      {
+       "id": "9e2e642c-50af-4c31-853a-14a2eb19ce65",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-JLT-S57",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "974",
+     "connectors": [
+      {
+       "id": "172",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "977",
+     "connectors": [
+      {
+       "id": "180",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-NRG-S434",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "974",
+     "connectors": [
+      {
+       "id": "974",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "975",
+     "connectors": [
+      {
+       "id": "975",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "bcc98a5b-d804-4d25-b67c-2f561053f54f",
+     "connectors": [
+      {
+       "id": "bcc98a5b-d804-4d25-b67c-2f561053f54f",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "e0bb8696-e92e-43be-a260-13e5d8c40e66",
+     "connectors": [
+      {
+       "id": "e0bb8696-e92e-43be-a260-13e5d8c40e66",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-WAV-S149",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "974",
+     "connectors": [
+      {
+       "id": "987",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-LDL-S18684219",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-LDL-E78463740",
+     "connectors": [
+      {
+       "id": "93122481",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "GR-LDL-E78463741",
+     "connectors": [
+      {
+       "id": "93122482",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-LDL-E78463742",
+     "connectors": [
+      {
+       "id": "93122483",
+       "power_type": "DC"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-LDL-S32158432",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-LDL-E112256079",
+     "connectors": [
+      {
+       "id": "129923113",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-LDL-E112256080",
+     "connectors": [
+      {
+       "id": "129923114",
+       "power_type": "DC"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-LDL-S32160602",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-LDL-E112259770",
+     "connectors": [
+      {
+       "id": "129927627",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "GR-LDL-E112259771",
+     "connectors": [
+      {
+       "id": "129927628",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-LDL-S32160653",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-LDL-E112259801",
+     "connectors": [
+      {
+       "id": "129927658",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    },
+    {
+     "uid": "GR-LDL-E112259802",
+     "connectors": [
+      {
+       "id": "129927659",
+       "power_type": "DC"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-LDL-S37814892",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-LDL-E120025513",
+     "connectors": [
+      {
+       "id": "138329934",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "GR-LDL-E120025514",
+     "connectors": [
+      {
+       "id": "138329935",
+       "power_type": "DC"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-LDL-S38045814",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-LDL-E120025083",
+     "connectors": [
+      {
+       "id": "138329502",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "GR-LDL-E120025084",
+     "connectors": [
+      {
+       "id": "138329503",
+       "power_type": "DC"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "GR-LDL-S38392214",
+   "publish": true,
+   "evses": [
+    {
+     "uid": "GR-LDL-E112253139",
+     "connectors": [
+      {
+       "id": "129920145",
+       "power_type": "DC"
+      }
+     ]
+    },
+    {
+     "uid": "GR-LDL-E112253140",
+     "connectors": [
+      {
+       "id": "129920146",
+       "power_type": "AC_3_PHASE"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -373,3 +373,20 @@ documents only.
 
 *Consequence:* `policies/child-session.md` stays as the kit ships it. It does not apply
 while no child sessions run, except section 2 rule 9, which the lane above keeps.
+
+---
+
+*#26 added 2026-12-06. It records the owner ruling of 2026-12-06 on the scorecard
+fixture.*
+
+### 26. A trimmed real test fixture in the public repository
+Ruled 2026-12-06: the repository holds one small fixture trimmed from a real capture of
+both feeds, under `dashboard/tests/fixtures/`, with its source in `SOURCE.md` there.
+
+Reason: `CLAUDE.md` requires a test with a real fixture for every data rule. The publisher
+calls the files public open data but states no licence, and `docs/data-notes.md` already
+quotes real records. The fixture is 32 locations with business names removed, and from
+the static file it keeps only the fields the code reads.
+
+*Consequence:* the archive itself stays private. Revisit this when the terms question in
+`docs/roadmap.md` gets an answer.
