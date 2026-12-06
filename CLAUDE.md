@@ -60,7 +60,8 @@ recording a new decision entry with its reason.
 These come from analysing real feed snapshots (`docs/data-notes.md`). They are not
 theoretical: each one corresponds to a defect present in the live data.
 
-- Filter `publish == false` (41 locations).
+- Filter `publish == false`. The flag lives only in the static file; the dynamic feed has
+  none. Current count: `docs/data-notes.md` Finding 6.
 - Grain is `(location_id, evse_uid)`, **not** `evse_uid` alone. 256 uids appear in two
   locations, 69 with conflicting status.
 - Outer join static↔dynamic; orphans go to a quarantine table. The feeds disagree.
