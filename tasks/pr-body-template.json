@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "pr-body-template",
+  "goal": "Give every published increment a pull-request body with What, Notes for review and Verification sections: reshape .github/pull_request_template.md and have the publish-increment skill pass a filled copy to the push script with --body-file.",
+  "owned_paths": [
+    ".github/pull_request_template.md",
+    ".claude/skills/publish-increment/SKILL.md",
+    "tasks/pr-body-template.json"
+  ],
+  "out_of_scope": [
+    "scripts/push_increment.py and every other file pinned by a digest in adapters/KIT_NOTICE.md",
+    "a change of the push path: policies/worktree-flow.md rule 12, adapters/project-spec.yaml and AGENTS.md stay as they are",
+    "a kit upgrade",
+    "any merge; the maintainer merges"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/pr-body-template.json",
+    "python3 scripts/verify_kit.py",
+    "python3 scripts/push_increment.py --body-file <filled copy of .github/pull_request_template.md outside the worktree>"
+  ],
+  "hand_back": "The pull-request URL printed by the push script, its body in the new shape. Not merged.",
+  "note": "Owner request 2026-12-06. push_increment.py is not retired for a portable-kit target: paes-kit still ships it and PAES Decision 0057 disables the fallback inside PAES only, so the push path is unchanged."
+}
