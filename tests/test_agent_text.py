@@ -1,0 +1,45 @@
+"""The always-loaded instructions stay lean and point at real files; owned text has no dashes."""
+
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+CLAUDE_MD = ROOT / "CLAUDE.md"
+MAX_CLAUDE_MD_BYTES = 2500
+
+# Frozen records keep their text (AGENTS.md); everything else tracked and owned here is checked.
+FROZEN = ("docs/decisions.md", "docs/specs/", "docs/audits/", "tasks/", "adapters/")
+KIT_COPIES = ("AGENTS.md", "policies/", "contracts/", "docs/KIT_BOOK.md", ".claude/", "scripts/")
+DASHES = re.compile("[–—]")
+
+
+def _owned_text_files() -> list[str]:
+    names = subprocess.run(
+        ["git", "ls-files", "--", "*.md", "*.py", "*.yaml", "*.yml", "*.toml"],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=ROOT,
+    ).stdout.split()
+    return [n for n in names if not n.startswith(FROZEN + KIT_COPIES)]
+
+
+def test_claude_md_stays_within_its_budget():
+    size = len(CLAUDE_MD.read_bytes())
+    assert size <= MAX_CLAUDE_MD_BYTES, f"CLAUDE.md is {size} B; move detail into docs/ or a check"
+
+
+def test_claude_md_points_only_at_files_that_exist():
+    paths = re.findall(r"`([\w./-]+\.(?:md|yaml|yml|py|json|toml))`", CLAUDE_MD.read_text("utf-8"))
+    missing = [p for p in paths if not (ROOT / p).exists()]
+    assert not missing
+
+
+@pytest.mark.parametrize("name", _owned_text_files())
+def test_no_em_or_en_dash(name):
+    text = (ROOT / name).read_text(encoding="utf-8")
+    lines = [i for i, line in enumerate(text.splitlines(), 1) if DASHES.search(line)]
+    assert not lines, f"{name}: em or en dash on lines {lines}; use a colon, comma or full stop"

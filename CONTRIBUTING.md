@@ -46,7 +46,8 @@ say in the pull request what conflicts instead.
 
 - One change, one branch, named `<type>/<slug>`: `feat/`, `fix/`, `docs/` or `chore/`.
 - Commit subjects follow conventional commits, at most 72 characters. A body is optional:
-  up to three lines, only the why.
+  up to three lines, only the why. Run `git config core.hooksPath .githooks` once: the
+  commit-msg hook rejects a message that breaks these rules, and CI checks every commit.
 - No attribution trailers (`Co-Authored-By`, `Signed-off-by`) and no generated-by lines.
   CI rejects them. Details: `policies/contribution.md`.
 - Everything in the repository is in English: code, comments, docs and commit messages.

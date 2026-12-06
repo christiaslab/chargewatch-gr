@@ -1,4 +1,4 @@
-"""Fetch one feed file. Bytes in, bytes out — nothing is inspected."""
+"""Fetch one feed file. Bytes in, bytes out; nothing is inspected."""
 
 import time
 from collections.abc import Callable
