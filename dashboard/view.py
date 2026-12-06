@@ -3,9 +3,10 @@ the table rows. No Streamlit calls, so they are tested directly."""
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
 
-from stale import StaleSummary
+from measures import OperatorMeasures
 
 REPO_URL = "https://github.com/christiaslab/chargewatch-gr"
 DATA_NOTES_URL = f"{REPO_URL}/blob/main/docs/data-notes.md"
@@ -35,13 +36,15 @@ def percent(share: float | None, digits: int = 1) -> str:
     return "n/a" if share is None else f"{share:.{digits}%}"
 
 
-def hero(national: StaleSummary, operators: int, fetched_at: datetime, t: dict[str, str]) -> str:
+def hero(
+    national: OperatorMeasures, operators: int, fetched_at: datetime, t: dict[str, str]
+) -> str:
     """The one number the page leads with, and the line that says what it is a share of."""
     return f"""
 <div style="margin:0.25rem 0 1.25rem 0">
   <div style="font-size:0.95rem;color:{t["ink_2"]}">National stale share</div>
   <div style="font-size:3.5rem;font-weight:600;line-height:1.1;color:{t["ink"]}">
-    {percent(national.share)}</div>
+    {percent(national.stale_share)}</div>
   <div style="font-size:0.95rem;color:{t["ink_2"]};margin-top:0.35rem">
     of {national.known:,} charge points with a readable timestamp report a status older
     than 24 hours &middot; {national.charge_points:,} charge points, {operators} operators
@@ -63,13 +66,13 @@ def registry_note(unpublished: int, unmatched: int) -> str:
     return f"{excluded} excluded; {missing}"
 
 
-def chart_spec(charted: list[StaleSummary], national: float, t: dict[str, str]) -> dict:
+def chart_spec(charted: list[OperatorMeasures], national: float, t: dict[str, str]) -> dict:
     """Ranked horizontal bars, one hue, value at the tip, a rule at the national share."""
     rows = [
         {
             "operator": s.operator,
-            "share": s.share,
-            "label": percent(s.share, 0),
+            "share": s.stale_share,
+            "label": percent(s.stale_share, 0),
             "stale": s.stale,
             "known": s.known,
             "points": s.charge_points,
@@ -159,13 +162,13 @@ def chart_spec(charted: list[StaleSummary], national: float, t: dict[str, str]) 
     }
 
 
-def table_rows(summaries: list[StaleSummary]) -> list[dict]:
+def table_rows(summaries: Iterable[OperatorMeasures]) -> list[dict]:
     """One row per operator, largest network first, share leading so it stays on screen."""
     ordered = sorted(summaries, key=lambda s: (-s.charge_points, s.operator))
     return [
         {
             "Operator": s.operator,
-            "Stale share": None if s.share is None else round(s.share * 100, 1),
+            "Stale share": None if s.stale_share is None else round(s.stale_share * 100, 1),
             "Charge points": s.charge_points,
             "Stale": s.stale,
             "Unknown": s.unknown,

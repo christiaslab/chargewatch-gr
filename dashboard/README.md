@@ -29,8 +29,8 @@ The feed-reading rules live in one module, `snapshot.py`, behind two calls that 
 two cache lifetimes: `read_static(static_zip)` reads the static file (about daily) into an
 opaque, picklable `StaticFile`, and `read_snapshot(dynamic_zip, static)` reads one dynamic
 feed file against it into a `Snapshot` (the published charge points and the location
-counts). `stale.py` and `scorecard.py` only measure; neither reads a feed. The reasons are
-in decision 27 of `docs/decisions.md`, the terms in `GLOSSARY.md`.
+counts). `measures.py` and `stale.py` only measure and arrange; neither reads a feed. The
+reasons are in decision 27 of `docs/decisions.md`, the terms in `GLOSSARY.md`.
 
 The dynamic feed has no `publish` field. The flag comes from the static file, which is
 fetched once a day and joined to the live feed on the location `id`. A live location that
@@ -46,18 +46,23 @@ are matched as text with surrounding spaces removed; a location with no usable i
 EVSE with no usable `uid` are dropped, and the counts are over distinct location ids. A
 static file that lists no locations, or none of the live ones, is treated as unreadable.
 
-## Operator scorecard (`scorecard.py`)
+## Operator measures (`measures.py`)
 
-Pure functions, not yet on the page. `build_scorecard(snapshot, now)` takes one `Snapshot`
-and the fetch time, and returns one row per operator (`party_id` only) plus the unpublished
-and unmatched location counts. The publish filter and the `(location_id, evse_uid)` grain
-are those of `snapshot.py`, so they match the stale share. Each column is its own
-measurement; there is no composite score.
+Pure functions. `measure(snapshot, now)` takes one `Snapshot` and the fetch time, and
+returns `Measures`: one `OperatorMeasures` row per operator (`party_id` only, largest
+network first), a national row named `All operators` computed by the same code over all
+points, and the unpublished, unmatched and static-only location counts. The stale-share page
+reads its figures from it, and only the stale columns are on the page yet. The publish
+filter and the `(location_id, evse_uid)` grain are those of `snapshot.py`. Each column is
+its own measurement; there is no composite score. `stale.py` only orders the operators by
+stale share for the chart and splits off the small ones.
+
+The national stale share is total stale over total known, not a mean of the operators'
+shares. Its median, p90 and distinct stamps run over all points, and a duplicate uid is
+keyed by `(operator, uid)`, so the same uid at two operators is not a national duplicate.
 
 - **Freshness:** stale share over 24 hours, with median and p90 age in hours. A missing or
   unreadable `last_updated` is counted as unknown and left out of the share and the ages.
-  The stale and unknown counts come from `stale.stale_share_by_operator`, so they match
-  the stale-share page.
 - **Bulk stamping:** distinct `last_updated` values over charge points with a readable one.
   Near 1 means per-EVSE stamps; near 0 means one stamp for many EVSEs (finding 2).
 - **Tariff coverage:** share of dynamic connectors whose `_openapiTariffs` is non-empty.
@@ -79,8 +84,8 @@ uv run --project dashboard streamlit run dashboard/app.py
 uv run --project dashboard pytest dashboard/tests
 ```
 
-The data-rule tests (`test_snapshot.py`) and the stale-share tests use in-memory synthetic
-feeds built in `tests/conftest.py`; the scorecard tests and the real-fixture data-rule
+The data-rule tests (`test_snapshot.py`) and the stale-page order tests use in-memory
+synthetic feeds built in `tests/feeds.py`; the measures tests and the real-fixture data-rule
 tests use a small fixture trimmed from one real capture (`tests/fixtures/SOURCE.md`). No
 test touches the network.
 
