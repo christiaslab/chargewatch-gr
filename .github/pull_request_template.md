@@ -1,8 +1,14 @@
-## What and why
+## What
 
-<!-- One or two sentences. Link the issue if there is one. -->
+<!-- What changed and why, in two or three sentences. Name the brief: tasks/<slug>.json. -->
 
-## Checklist
+## Notes for review
+
+<!-- What a reviewer should look at first: trade-offs, refactors with no change in behaviour, figures and where they come from. Write "None." if there is nothing. -->
+
+## Verification
+
+<!-- Each command run in the worktree and its result, for example: `python3 scripts/verify_kit.py`: PASS -->
 
 - [ ] `uv run ruff check`, `uv run ruff format --check` and `uv run pytest` pass
 - [ ] `python3 scripts/verify_kit.py` prints `"result": "PASS"`
