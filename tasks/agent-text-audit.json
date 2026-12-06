@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "task_id": "agent-text-audit",
+  "goal": "Turn the mechanically checkable rules of CLAUDE.md into tests, lints and a commit-msg check, then shrink CLAUDE.md to the judgment no check can catch, under a tested byte budget.",
+  "owned_paths": [
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    ".githooks/commit-msg",
+    ".github/workflows/ci.yml",
+    "pyproject.toml",
+    "models.yaml",
+    "src/chargewatch/logger/app.py",
+    "src/chargewatch/logger/fetch.py",
+    "src/chargewatch/logger/slot.py",
+    "tools/commit_msg.py",
+    "tests/test_commit_msg.py",
+    "tests/test_guardrails.py",
+    "tests/test_agent_text.py",
+    "adapters/KIT_UPGRADE_REPORT_2026-12-04_V54.md",
+    "tasks/agent-text-audit.json"
+  ],
+  "out_of_scope": [
+    "every kit copy or template (AGENTS.md, policies/, contracts/, skills, settings.json); findings go upstream",
+    "logger behaviour: the three src/ files change one dash in a comment each and nothing else",
+    "deleting docs/ files: the ablation found no effect either way (owner ruling 2026-12-06: inconclusive, keep)",
+    "dashboard/README.md, which increment A rewrites"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/agent-text-audit.json",
+    "uv run ruff check && uv run ruff format --check && uv run pytest",
+    "uv run --project dashboard pytest dashboard/tests",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "A pull request opened by scripts/push_increment.py, quoting the verification result. Not merged.",
+  "note": "Owner request 2026-12-06 (doc audit, step 2). CLAUDE.md 4,805 B to 1,950 B. Rules now checked: model pins, excluded stack, dashboard import boundary, state never read, type hints (ruff ANN outside tests), em/en dash in owned text, commit subject and body, CLAUDE.md budget and paths. Blinded ablation (18 runs, A/B/C): process and kit text showed no effect; the only project-owned file deleted on that result is the v54 upgrade report, which restates KIT_NOTICE.md."
+}

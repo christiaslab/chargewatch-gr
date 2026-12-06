@@ -10,7 +10,7 @@ def slot_time(header: str | None) -> datetime:
     """Return the run's slot: the Scheduler's schedule time if present, else now.
 
     Always UTC, floored to the 10-minute boundary. A missing or unparseable header
-    falls back to now — capturing the snapshot beats rejecting the run.
+    falls back to now: capturing the snapshot beats rejecting the run.
     """
     parsed: datetime | None = None
     if header:

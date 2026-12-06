@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
-# Strip agent trailers and trailing blank lines from the commit message.
-# Portable across macOS/Linux: rewrites via a temp file, no `sed -i`.
+# Strip agent trailers and trailing blank lines, then reject a message that breaks the
+# subject or body rules (tools/commit_msg.py). Portable: rewrites via a temp file.
 set -eu
 
 msg="$1"
@@ -17,3 +17,4 @@ awk '
 ' "$msg" > "$tmp"
 
 mv "$tmp" "$msg"
+exec python3 "$(git rev-parse --show-toplevel)/tools/commit_msg.py" "$msg"

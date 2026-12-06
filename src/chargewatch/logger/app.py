@@ -1,6 +1,6 @@
 """Cloud Run service: fetch one feed file and store the bytes unchanged in GCS.
 
-Nothing but GCS in the write path. No retries here — any non-2xx makes Cloud
+Nothing but GCS in the write path. No retries here: any non-2xx makes Cloud
 Scheduler retry, and the object name depends only on the slot, so a retry is a
 no-op for a slot that already landed.
 """

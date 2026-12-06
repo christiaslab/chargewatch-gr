@@ -23,7 +23,13 @@ target-version = "py312"
 extend-exclude = ["scripts/*.py", "scripts/hooks/*.py"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "ANN"]
+# Signatures are typed everywhere but in tests; Any stays allowed where JSON is untyped.
+ignore = ["ANN401"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN"]
+"dashboard/tests/**" = ["ANN"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
