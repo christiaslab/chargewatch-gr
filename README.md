@@ -161,9 +161,10 @@ Contributions follow [`CONTRIBUTING.md`](CONTRIBUTING.md); security reports go t
 Source: Ministry of Infrastructure and Transport, Μ.Υ.Φ.Α.Η. registry,
 [public open data](https://electrokinisi.yme.gov.gr/public/HelpMyfah/PublicData/): the
 dynamic (status) and static (inventory) files. The publisher states no licence or rate
-limit for these files. This repository therefore contains **no feed data**: the archive is
-kept in a private bucket, and only code, documentation and measured summary statistics are
-published here.
+limit for these files. This repository therefore contains **no feed data** beyond a small
+trimmed test fixture ([`dashboard/tests/fixtures/SOURCE.md`](dashboard/tests/fixtures/SOURCE.md)):
+the archive is kept in a private bucket, and only code, documentation and measured summary
+statistics are published here.
 
 Wholesale electricity prices from the ENTSO-E Transparency Platform are planned as a
 second source and are not yet ingested.
