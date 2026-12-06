@@ -25,8 +25,7 @@ Status: seeded 2026-12-05 from `docs/roadmap.md` in increment 5 of the warm-up a
 
 | Item | Lane | Priority | Status | Record |
 |---|---|---|---|---|
-| Warm-up arc | Docs | P1 | Active | [tasks/kit-54-upgrade.json](../tasks/kit-54-upgrade.json) |
-| Operator data-quality scorecard | Product | P1 | Planned | [roadmap, Order](roadmap.md#order) |
+| Operator data-quality scorecard: the page | Product | P1 | Planned | [decision 28](decisions.md#28-park-after-the-scorecards-first-half) |
 | Separate dev cloud project | Infra | P1 | Planned | [decision 17](decisions.md#17-no-park-and-the-orchestration-experiment) |
 | M2: bronze lake | Product | P1 | Planned | [roadmap, Order](roadmap.md#order) |
 | M1: ingestion and alerting | Product | P1 | Running | [roadmap, M1](roadmap.md#m1-definition-of-done) |
