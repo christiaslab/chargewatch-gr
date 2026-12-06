@@ -1,4 +1,4 @@
-"""The app renders from a synthetic snapshot and registry file, and shows a plain error
+"""The app renders from a synthetic dynamic feed and static file, and shows a plain error
 when either fetch fails.
 
 The network is never touched: ``urllib.request.urlopen`` is replaced for each run.
@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 import streamlit as st
+from conftest import dynamic_document, dynamic_zip, static_zip
 from streamlit.testing.v1 import AppTest
-from test_stale import make_registry_zip, make_zip, registry_locations, snapshot
 
 APP = Path(__file__).resolve().parent.parent / "app.py"
 
@@ -49,7 +49,7 @@ def _clear_cache():
 
 
 def test_fetch_failure_shows_error_not_traceback(monkeypatch):
-    _serve(monkeypatch, urllib.error.URLError("unreachable"), make_registry_zip([]))
+    _serve(monkeypatch, urllib.error.URLError("unreachable"), static_zip([]))
     app = AppTest.from_file(str(APP), default_timeout=30).run()
 
     assert not app.exception
@@ -59,7 +59,7 @@ def test_fetch_failure_shows_error_not_traceback(monkeypatch):
 
 
 def test_unreadable_payload_shows_error(monkeypatch):
-    _serve(monkeypatch, b"not a zip", make_registry_zip(registry_locations()))
+    _serve(monkeypatch, b"not a zip", static_zip())
     app = AppTest.from_file(str(APP), default_timeout=30).run()
 
     assert not app.exception
@@ -67,7 +67,7 @@ def test_unreadable_payload_shows_error(monkeypatch):
 
 
 def test_renders_table_and_national_share(monkeypatch):
-    _serve(monkeypatch, make_zip(snapshot()), make_registry_zip(registry_locations()))
+    _serve(monkeypatch, dynamic_zip(), static_zip())
     app = AppTest.from_file(str(APP), default_timeout=30).run()
 
     assert not app.exception
@@ -87,7 +87,7 @@ def test_renders_table_and_national_share(monkeypatch):
 
 
 def test_registry_fetch_failure_shows_error_and_no_figures(monkeypatch):
-    _serve(monkeypatch, make_zip(snapshot()), urllib.error.URLError("unreachable"))
+    _serve(monkeypatch, dynamic_zip(), urllib.error.URLError("unreachable"))
     app = AppTest.from_file(str(APP), default_timeout=30).run()
 
     assert not app.exception
@@ -99,7 +99,7 @@ def test_registry_fetch_failure_shows_error_and_no_figures(monkeypatch):
 
 
 def test_unreadable_registry_shows_error_and_no_figures(monkeypatch):
-    _serve(monkeypatch, make_zip(snapshot()), b"not a zip")
+    _serve(monkeypatch, dynamic_zip(), b"not a zip")
     app = AppTest.from_file(str(APP), default_timeout=30).run()
 
     assert not app.exception
@@ -108,11 +108,11 @@ def test_unreadable_registry_shows_error_and_no_figures(monkeypatch):
 
 
 def test_caption_reports_unpublished_and_unmatched_counts(monkeypatch):
-    document = snapshot()
+    document = dynamic_document()
     document["Locations"].append(
         {"id": "NEW-L1", "party_id": "NEW", "evses": [{"uid": "NEW-1", "status": "AVAILABLE"}]}
     )
-    _serve(monkeypatch, make_zip(document), make_registry_zip(registry_locations()))
+    _serve(monkeypatch, dynamic_zip(document), static_zip())
     app = AppTest.from_file(str(APP), default_timeout=30).run()
 
     assert not app.exception

@@ -1,47 +1,39 @@
 """Scorecard over a real fixture trimmed from one capture of both feeds.
 
-The fixture is plain JSON under ``tests/fixtures/`` (see ``SOURCE.md``); each test zips it in
-memory with a BOM, as served. Expected figures were counted from the fixture records, and
-several tests recount them from the JSON directly. No test touches the network.
+The fixture is plain JSON under ``tests/fixtures/`` (see ``SOURCE.md``); each test reads it
+through ``read_snapshot``. The data rules are tested in ``test_snapshot.py``; this file tests
+the measurements. Expected figures were counted from the fixture records, and several tests
+recount them from the JSON directly. No test touches the network.
 """
 
 import copy
-import io
-import json
+import dataclasses
 import statistics
-import zipfile
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-from scorecard import Scorecard, build_scorecard, has_tariff
-from stale import parse_registry, parse_snapshot, parse_timestamp, stale_share_by_operator
+from conftest import REAL_NOW as NOW
+from conftest import load_fixture, real_dynamic_zip, real_static_zip
+from scorecard import OperatorScore, Scorecard, build_scorecard
+from snapshot import ChargePoint, Connector, Snapshot, read_snapshot, read_static
+from stale import national_stale_share, stale_share_by_operator
 
-FIXTURES = Path(__file__).parent / "fixtures"
-NOW = datetime(2026, 12, 6, 6, 8, 10, tzinfo=UTC)  # capture time, from SOURCE.md
 UNPUBLISHED = {"GR-PPC-Scs32624-L", "GR-NRG-S16"}
-DYNAMIC_ONLY = "GR-LDL-S38393180"
 
 
-def load(name: str) -> dict:
-    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+def ts(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value)
+    return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
 
 
-def as_zip(document: dict, name: str) -> bytes:
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(name, json.dumps(document).encode("utf-8-sig"))
-    return buffer.getvalue()
+def snapshot_of(dynamic: dict | None = None, static: dict | None = None) -> Snapshot:
+    return read_snapshot(real_dynamic_zip(dynamic), read_static(real_static_zip(static)))
 
 
 def score(
     dynamic: dict | None = None, static: dict | None = None, now: datetime = NOW
 ) -> Scorecard:
-    return build_scorecard(
-        as_zip(dynamic or load("dynamic.json"), "GR.IDRO.dynamic.data.latest.json"),
-        as_zip(static or load("static.json"), "GR.IDRO.static.data.latest.json"),
-        now,
-    )
+    return build_scorecard(snapshot_of(dynamic, static), now)
 
 
 @pytest.fixture(scope="module")
@@ -56,86 +48,37 @@ def rows(card: Scorecard) -> dict:
 def published_locations(operator: str) -> list[dict]:
     return [
         loc
-        for loc in load("dynamic.json")["Locations"]
+        for loc in load_fixture("dynamic.json")["Locations"]
         if loc["party_id"] == operator and loc["id"] not in UNPUBLISHED
     ]
 
 
-# The fixture itself
+def point(
+    uid: str,
+    location_id: str = "L1",
+    operator: str = "OP",
+    status: str | None = "AVAILABLE",
+    connectors: tuple[Connector, ...] = (),
+    last_updated: datetime | None = NOW,
+) -> ChargePoint:
+    return ChargePoint(location_id, uid, operator, last_updated, status, connectors)
 
 
-def test_fixture_is_plain_json_and_small():
-    total = sum(p.stat().st_size for p in FIXTURES.glob("*.json"))
-    assert total < 300_000
-    assert not list(FIXTURES.glob("*.zip"))
+def snapshot_from(*points: ChargePoint) -> Snapshot:
+    return Snapshot(points, 0, 0, 0)
 
 
-def test_static_fixture_keeps_only_the_fields_read():
-    for location in load("static.json")["Locations"]:
-        assert set(location) == {"id", "publish", "evses"}
-        for evse in location["evses"]:
-            assert set(evse) == {"uid", "connectors"}
-            for connector in evse["connectors"]:
-                assert set(connector) == {"id", "power_type"}
+# What the scorecard carries from the snapshot
 
 
-def test_dynamic_feed_has_no_publish_key():
-    assert all("publish" not in loc for loc in load("dynamic.json")["Locations"])
-
-
-# Data rules
-
-
-def test_unpublished_locations_are_dropped_and_counted(card):
-    assert card.unpublished_locations == 2
-    ppc = rows(card)["PPC"]
-    # GR-PPC-Scs32624-L holds six EVSEs, all frozen since February; none may count.
-    assert ppc.charge_points == sum(len(loc["evses"]) for loc in published_locations("PPC"))
-    assert ppc.charge_points == 78
-    assert rows(card)["NRG"].charge_points == 26
-
-
-def test_dynamic_only_location_is_kept_and_counted(card):
-    assert card.unmatched_locations == 1
-    ldl = rows(card)["LDL"]
-    assert ldl.charge_points == 18  # 15 at matched locations, 3 at the dynamic-only one
-    assert ldl.unmatched_connectors == 3
-
-
-def test_grain_is_location_and_uid(card):
-    # GR-PPC-E0000001996-1 sits at two PPC locations: two charge points, not one.
-    by_location = {loc["id"]: loc for loc in load("dynamic.json")["Locations"]}
-    holders = [
-        lid
-        for lid, loc in by_location.items()
-        if any(e["uid"] == "GR-PPC-E0000001996-1" for e in loc["evses"])
-    ]
-    assert sorted(holders) == ["GR-PPC-Scs32693-L", "GR-PPC-Scs43190-L"]
-    pairs = {(loc["id"], e["uid"]) for loc in published_locations("PPC") for e in loc["evses"]}
-    assert rows(card)["PPC"].charge_points == len(pairs)
-    assert len(pairs) > len({uid for _, uid in pairs})
-
-
-def test_operators_are_party_ids_largest_first(card):
+def test_rows_are_largest_network_first_and_carry_the_location_counts(card):
     assert [row.operator for row in card.rows] == ["PPC", "NRG", "LDL", "JLT", "WAV"]
-
-
-def test_static_status_is_ignored():
-    static = load("static.json")
-    for location in static["Locations"]:
-        location["status"] = "Out of order"
-        for evse in location["evses"]:
-            evse["status"] = "REMOVED"
-    assert score(static=static) == score()
+    assert (card.unpublished_locations, card.unmatched_locations) == (2, 1)
 
 
 def test_naive_now_is_rejected():
     with pytest.raises(ValueError):
-        build_scorecard(
-            as_zip(load("dynamic.json"), "d.json"),
-            as_zip(load("static.json"), "s.json"),
-            NOW.replace(tzinfo=None),
-        )
+        build_scorecard(snapshot_of(), NOW.replace(tzinfo=None))
 
 
 # a. Stale share, median and p90 age
@@ -144,9 +87,7 @@ def test_naive_now_is_rejected():
 def test_stale_share_matches_a_recount(card):
     for row in card.rows:
         stamps = [
-            parse_timestamp(e["last_updated"])
-            for loc in published_locations(row.operator)
-            for e in loc["evses"]
+            ts(e["last_updated"]) for loc in published_locations(row.operator) for e in loc["evses"]
         ]
         assert row.unknown == 0
         assert row.stale == sum(1 for s in stamps if NOW - s > timedelta(days=1))
@@ -173,7 +114,7 @@ def test_median_and_p90_age(card):
 
 def test_p90_uses_inclusive_quantiles(card):
     ages = [
-        (NOW - parse_timestamp(e["last_updated"])).total_seconds() / 3600
+        (NOW - ts(e["last_updated"])).total_seconds() / 3600
         for loc in published_locations("NRG")
         for e in loc["evses"]
     ]
@@ -196,10 +137,9 @@ def test_single_charge_point_p90_is_its_age(card):
     ],
 )
 def test_stale_counts_equal_the_stale_share_page(now):
-    dynamic, static = load("dynamic.json"), load("static.json")
-    points = parse_snapshot(as_zip(dynamic, "d.json"), parse_registry(as_zip(static, "s.json")))
-    page = {s.operator: s for s in stale_share_by_operator(points.points, now)}
-    card = score(now=now)
+    snap = snapshot_of()
+    page = {s.operator: s for s in stale_share_by_operator(snap.points, now)}
+    card = build_scorecard(snap, now)
     assert {row.operator for row in card.rows} == set(page)
     for row in card.rows:
         expected = page[row.operator]
@@ -221,12 +161,11 @@ def test_24_hour_boundary_is_not_stale():
     assert list(ldl_at.values()) == [0, 18]
 
 
-def test_unreadable_timestamps_are_unknown_and_left_out():
-    dynamic = load("dynamic.json")
-    ldl = next(loc for loc in dynamic["Locations"] if loc["id"] == "GR-LDL-S18684219")
-    ldl["evses"][0]["last_updated"] = "Good state"
-    del ldl["evses"][1]["last_updated"]
-    row = rows(score(dynamic=dynamic))["LDL"]
+def test_unknown_timestamps_are_counted_and_left_out_of_the_share_and_stamps():
+    recent = NOW - timedelta(minutes=5)
+    points = [point(f"K{n}", last_updated=recent) for n in range(16)]
+    points += [point("U1", last_updated=None), point("U2", last_updated=None)]
+    (row,) = build_scorecard(snapshot_from(*points), NOW).rows
     assert (row.charge_points, row.unknown, row.known) == (18, 2, 16)
     assert row.stale_share == 0
     assert row.distinct_timestamps == 1
@@ -234,25 +173,12 @@ def test_unreadable_timestamps_are_unknown_and_left_out():
 
 
 def test_median_and_p90_leave_unknowns_out():
-    dynamic = load("dynamic.json")
-    nrg = next(loc for loc in dynamic["Locations"] if loc["id"] == "GR-NRG-S10")
-    nrg["evses"][0]["last_updated"] = "Good state"
-    del nrg["evses"][1]["last_updated"]
-    ages = [
-        (NOW - parse_timestamp(e["last_updated"])).total_seconds() / 3600
-        for loc in dynamic["Locations"]
-        if loc["party_id"] == "NRG" and loc["id"] not in UNPUBLISHED
-        for e in loc["evses"]
-        if parse_timestamp(e.get("last_updated")) is not None
-    ]
-    assert len(ages) == 24
-    row = rows(score(dynamic=dynamic))["NRG"]
+    known = [point(f"K{n}", last_updated=NOW - timedelta(hours=n)) for n in range(1, 11)]
+    unknown = [point("U1", last_updated=None), point("U2", last_updated=None)]
+    (row,) = build_scorecard(snapshot_from(*known, *unknown), NOW).rows
     assert row.unknown == 2
-    assert row.median_age_hours == pytest.approx(statistics.median(ages))
-    assert row.p90_age_hours == pytest.approx(
-        statistics.quantiles(ages, n=10, method="inclusive")[-1]
-    )
-    assert row.median_age_hours != pytest.approx(rows(score())["NRG"].median_age_hours)
+    assert row.median_age_hours == pytest.approx(5.5)
+    assert row.p90_age_hours == pytest.approx(9.1)  # inclusive quantile of 1..10
 
 
 # b. Distinct last_updated per EVSE
@@ -267,11 +193,14 @@ def test_bulk_stamping_shows_in_distinct_timestamps(card):
     assert ppc.distinct_timestamps == 16
 
 
-def test_same_instant_in_two_formats_counts_once():
-    dynamic = load("dynamic.json")
-    ldl = next(loc for loc in dynamic["Locations"] if loc["id"] == "GR-LDL-S18684219")
-    ldl["evses"][0]["last_updated"] = "2026-12-06T08:05:05+02:00"
-    assert rows(score(dynamic=dynamic))["LDL"].distinct_timestamps == 1
+def test_same_instant_in_two_zones_counts_once():
+    plus_two = timezone(timedelta(hours=2))
+    points = [
+        point("A", last_updated=datetime(2026, 12, 6, 6, 5, 5, tzinfo=UTC)),
+        point("B", last_updated=datetime(2026, 12, 6, 8, 5, 5, tzinfo=plus_two)),
+    ]
+    (row,) = build_scorecard(snapshot_from(*points), NOW).rows
+    assert row.distinct_timestamps == 1
 
 
 # c. Tariff coverage
@@ -297,18 +226,16 @@ def test_tariff_coverage_matches_a_recount(card):
         assert row.tariffed_connectors == sum(1 for c in connectors if c.get("_openapiTariffs"))
 
 
-def test_has_tariff_reads_both_modes_of_the_feed():
-    connectors = [
-        c
-        for loc in load("dynamic.json")["Locations"]
-        for e in loc["evses"]
-        for c in e["connectors"]
-    ]
-    with_list = next(c for c in connectors if "_openapiTariffs" in c)
-    without = next(c for c in connectors if "_openapiTariffs" not in c)
-    assert has_tariff(with_list)
-    assert not has_tariff(without)
-    assert not has_tariff({**with_list, "_openapiTariffs": []})
+def test_a_connector_without_an_id_still_counts_toward_coverage():
+    snap = Snapshot(
+        points=(point("A", connectors=(Connector(None, True, None), Connector("1", False, "DC"))),),
+        unpublished_locations=0,
+        unmatched_locations=0,
+        static_only_locations=0,
+    )
+    (row,) = build_scorecard(snap, NOW).rows
+    assert (row.connectors, row.tariffed_connectors) == (2, 1)
+    assert (row.unmatched_connectors, row.dc_connectors) == (1, 1)
 
 
 # d. Duplicate uids and conflicting status
@@ -326,7 +253,7 @@ def test_uid_shared_across_operators_is_not_a_duplicate(card):
     # of short uids across operators, not one charger listed twice (ruling 2026-12-06).
     holders = {
         loc["party_id"]
-        for loc in load("dynamic.json")["Locations"]
+        for loc in load_fixture("dynamic.json")["Locations"]
         if any(e["uid"] == "974" for e in loc["evses"])
     }
     assert holders == {"JLT", "NRG", "WAV"}
@@ -336,7 +263,7 @@ def test_uid_shared_across_operators_is_not_a_duplicate(card):
 
 
 def test_same_uid_at_two_locations_of_one_operator_counts():
-    dynamic = load("dynamic.json")
+    dynamic = load_fixture("dynamic.json")
     by_id = {loc["id"]: loc for loc in dynamic["Locations"]}
     evse_974 = copy.deepcopy(by_id["GR-NRG-S434"]["evses"][0])
     assert evse_974["uid"] == "974"
@@ -345,13 +272,24 @@ def test_same_uid_at_two_locations_of_one_operator_counts():
     assert (row.duplicate_uids, row.conflicting_uids) == (1, 0)
 
 
-def test_unpublished_location_does_not_make_a_duplicate():
-    static = load("static.json")
-    for location in static["Locations"]:
-        if location["id"] == "GR-PPC-Scs43190-L":
-            location["publish"] = False
-    row = rows(score(static=static))["PPC"]
-    assert (row.duplicate_uids, row.conflicting_uids) == (0, 0)
+def test_status_is_stripped_and_upper_cased_before_it_is_compared():
+    snap = Snapshot(
+        points=(
+            point("A", "L1", status="available"),
+            point("A", "L2", status=" AVAILABLE "),
+            point("B", "L1", status="AVAILABLE"),
+            point("B", "L2", status=None),  # a missing status is its own value
+            point("C", "L1", status="AVAILABLE"),
+            point("C", "L2", status="  "),  # blank after stripping: the same as missing
+            point("D", "L1", status=None),
+            point("D", "L2", status=" "),
+        ),
+        unpublished_locations=0,
+        unmatched_locations=0,
+        static_only_locations=0,
+    )
+    (row,) = build_scorecard(snap, NOW).rows
+    assert (row.duplicate_uids, row.conflicting_uids) == (4, 2)
 
 
 # h. DC share as context
@@ -365,55 +303,78 @@ def test_dc_share_joins_power_type_on_the_connector_key(card):
     assert by_operator["LDL"].dc_share == pytest.approx(10 / 15)
 
 
-def test_dc_share_matches_a_recount_from_the_static_file(card):
-    power = {
-        (loc["id"], e["uid"], c["id"]): c["power_type"]
-        for loc in load("static.json")["Locations"]
-        for e in loc["evses"]
-        for c in e["connectors"]
-    }
-    for row in card.rows:
-        keys = [
-            (loc["id"], e["uid"], c["id"])
-            for loc in published_locations(row.operator)
-            for e in loc["evses"]
-            for c in e["connectors"]
-        ]
-        assert row.unmatched_connectors == sum(1 for k in keys if k not in power)
-        assert row.dc_connectors == sum(1 for k in keys if power.get(k) == "DC")
+def test_unmatched_connectors_are_left_out_of_the_dc_share():
+    snap = Snapshot(
+        points=(
+            point(
+                "A",
+                connectors=(
+                    Connector("1", False, "DC"),
+                    Connector("2", False, "AC_3_PHASE"),
+                    Connector("3", False, None),
+                ),
+            ),
+        ),
+        unpublished_locations=0,
+        unmatched_locations=0,
+        static_only_locations=0,
+    )
+    (row,) = build_scorecard(snap, NOW).rows
+    assert (row.unmatched_connectors, row.matched_connectors, row.dc_connectors) == (1, 2, 1)
+    assert row.dc_share == pytest.approx(1 / 2)
 
 
-def test_join_strips_the_dynamic_uid():
-    dynamic = load("dynamic.json")
-    ldl = next(loc for loc in dynamic["Locations"] if loc["id"] == "GR-LDL-S18684219")
-    for evse in ldl["evses"]:
-        evse["uid"] = f"  {evse['uid']}\n"
-    row = rows(score(dynamic=dynamic))["LDL"]
-    assert (row.dc_connectors, row.unmatched_connectors) == (10, 3)
+def test_operator_with_no_matched_connector_has_no_dc_share():
+    snap = Snapshot(
+        points=(point("A", connectors=(Connector("1", False, None),)),),
+        unpublished_locations=0,
+        unmatched_locations=0,
+        static_only_locations=0,
+    )
+    (row,) = build_scorecard(snap, NOW).rows
+    assert row.dc_share is None
 
 
-def test_join_covers_every_connector_but_the_dynamic_only_location(card):
-    assert card.connectors == 130
-    assert card.unmatched_connectors == 3
+# Golden: every figure `main` produced from the real fixture, before the feed module existed
+
+STALE_TABLE = [  # operator, charge points, stale, unknown, share
+    ("JLT", 2, 2, 0, 1.0),
+    ("NRG", 26, 16, 0, 0.6153846153846154),
+    ("PPC", 78, 8, 0, 0.10256410256410256),
+    ("LDL", 18, 0, 0, 0.0),
+    ("WAV", 1, 0, 0, 0.0),
+]
+SCORECARD_ROWS = [  # every OperatorScore field, in field order
+    ("PPC", 78, 8, 0, 0.08805555555555555, 142.33183333333335, 16, 82, 4, 8, 4, 8, 0),
+    ("NRG", 26, 16, 0, 50.76901055555555, 4518.361647222222, 25, 27, 25, 0, 0, 6, 0),
+    ("LDL", 18, 0, 0, 0.05138888888888889, 0.05138888888888889, 1, 18, 0, 0, 0, 10, 3),
+    ("JLT", 2, 2, 0, 41.47819444444444, 41.47830555555556, 2, 2, 0, 0, 0, 0, 0),
+    ("WAV", 1, 0, 0, 5.724166666666667, 5.724166666666667, 1, 1, 1, 0, 0, 0, 0),
+]
 
 
-def test_unmatched_connectors_are_never_guessed():
-    static = load("static.json")
-    ldl = next(loc for loc in static["Locations"] if loc["id"] == "GR-LDL-S18684219")
-    ldl["evses"][0]["connectors"][0]["power_type"] = None
-    ldl["evses"][1]["connectors"].clear()
-    row = rows(score(static=static))["LDL"]
-    assert row.unmatched_connectors == 5
-    assert row.matched_connectors == 13
-    assert row.dc_connectors + row.unmatched_connectors <= row.connectors
+def assert_rows(got, expected):
+    assert [row[0] for row in got] == [row[0] for row in expected]
+    for have, want in zip(got, expected, strict=True):
+        assert have[1:] == pytest.approx(want[1:], rel=1e-12), want[0]
 
 
-def test_conflicting_power_types_count_as_unmatched():
-    static = load("static.json")
-    ldl = next(loc for loc in static["Locations"] if loc["id"] == "GR-LDL-S18684219")
-    evse = ldl["evses"][0]
-    twin = copy.deepcopy(evse)
-    old = twin["connectors"][0]["power_type"]
-    twin["connectors"][0]["power_type"] = "AC_3_PHASE" if old == "DC" else "DC"
-    ldl["evses"].append(twin)
-    assert rows(score(static=static))["LDL"].unmatched_connectors == 4
+def test_golden_real_fixture_figures_equal_those_of_main():
+    snap = snapshot_of()
+    table = [
+        (t.operator, t.charge_points, t.stale, t.unknown, t.share)
+        for t in stale_share_by_operator(snap.points, NOW)
+    ]
+    assert_rows(table, STALE_TABLE)
+    national = national_stale_share(snap.points, NOW)
+    assert (national.charge_points, national.stale, national.unknown) == (125, 26, 0)
+    assert national.share == pytest.approx(0.208, rel=1e-12)
+
+    card = build_scorecard(snap, NOW)
+    fields = [f.name for f in dataclasses.fields(OperatorScore)]
+    assert len(fields) == 13
+    got = [tuple(getattr(row, name) for name in fields) for row in card.rows]
+    assert_rows(got, SCORECARD_ROWS)
+    assert (snap.unpublished_locations, snap.unmatched_locations) == (2, 1)
+    assert (card.unpublished_locations, card.unmatched_locations) == (2, 1)
+    assert len(snap.points) == 125

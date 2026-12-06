@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "task_id": "snapshot-001-feed-module",
+  "goal": "Move the dashboard's publish filter, (location_id, evse_uid) grain and static join into one module, dashboard/snapshot.py, behind read_static then read_snapshot, so the static file (about daily) and the dynamic feed (every ten minutes) cache separately. Ids are normalised once, the publish filter fails closed, static-only locations are counted. Every figure the stale page and the scorecard show on the real fixture stays the same.",
+  "owned_paths": [
+    "dashboard/snapshot.py",
+    "dashboard/stale.py",
+    "dashboard/scorecard.py",
+    "dashboard/app.py",
+    "dashboard/tests/test_snapshot.py",
+    "dashboard/tests/test_stale.py",
+    "dashboard/tests/test_scorecard.py",
+    "dashboard/tests/test_app.py",
+    "dashboard/tests/conftest.py",
+    "dashboard/README.md",
+    "docs/decisions.md",
+    "GLOSSARY.md",
+    "tasks/snapshot-001-feed-module.json"
+  ],
+  "out_of_scope": [
+    "dashboard/view.py, dashboard/tests/test_view.py and any page layout or UI copy, except renaming fetch_registry to fetch_static in app.py",
+    "showing the static-only count on a page; the page increment does that",
+    "measure(), a FeedSource port, a LiveFeed adapter or any loader seam: increment 2",
+    "caching a Snapshot; app.py caches the dynamic bytes and the StaticFile only",
+    "an AC/DC class per charge point; power_type stays per connector",
+    "dashboard/tests/fixtures/: read, never edited",
+    "dashboard/pyproject.toml and dashboard/uv.lock: no new dependency",
+    "any change under src/, tests/ or the root pyproject.toml",
+    "any network call in a test",
+    "every file pinned by a digest in adapters/KIT_NOTICE.md",
+    "any commit, push or merge; the maintainer approves the file list first"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/snapshot-001-feed-module.json",
+    "uv run --project dashboard pytest dashboard/tests",
+    "uv run --frozen pytest",
+    "uv run --frozen ruff check",
+    "uv run --frozen ruff format --check",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "A report quoting the output of every done_means command, the list of files written, the real-fixture figures before and after (stale table, scorecard rows, unpublished, unmatched and static-only counts) and any rule that could not be kept. Not committed, not pushed.",
+  "note": "Rulings 2026-12-06. Public names exactly: SnapshotError, StaticFile, Snapshot, ChargePoint, Connector, read_static, read_snapshot. Snapshot carries points and the unpublished, unmatched and static-only location counts. One normaliser strips location id, uid and connector id; an empty location id or uid drops the record; a connector without a usable id is kept with id None and power_type None, as scorecard ruling c counts it. First seen wins per (location_id, evse_uid). read_static raises SnapshotError when no location carries a publish key. A timestamp outside the datetime range reads as unknown. Tests replace, never layer: no data-rule test stays in both test_snapshot.py and test_stale.py or test_scorecard.py. Decision 27 records the module, the cache split, the fail-closed filter and the dashboard's orphan exception (dynamic-only kept and counted, static-only counted, no quarantine table). GLOSSARY.md holds the domain terms."
+}
