@@ -25,23 +25,34 @@ two locations counts twice), and the operator is the location's `party_id`. A st
 stale when its `last_updated` is strictly more than 24 hours before the fetch time.
 Unknown charge points are counted but left out of the share's denominator.
 
+The feed-reading rules live in one module, `snapshot.py`, behind two calls that follow the
+two cache lifetimes: `read_static(static_zip)` reads the static file (about daily) into an
+opaque, picklable `StaticFile`, and `read_snapshot(dynamic_zip, static)` reads one dynamic
+feed file against it into a `Snapshot` (the published charge points and the location
+counts). `stale.py` and `scorecard.py` only measure; neither reads a feed. The reasons are
+in decision 27 of `docs/decisions.md`, the terms in `GLOSSARY.md`.
+
 The dynamic feed has no `publish` field. The flag comes from the static file, which is
 fetched once a day and joined to the live feed on the location `id`. A live location that
-the static file does not list is kept and counted as missing in the caption. If the static
-file cannot be fetched or read, the page shows an error and no figures. Nothing else from
-the static file is used, and its `status` is ignored. Only a boolean `false` or the text
-"false" (any case) marks a location unpublished; any other value, or no value, counts as
-published. Ids are matched as text with surrounding spaces removed, and the two counts
-are over distinct location ids. A static file that lists no locations, or none of the live
-ones, is treated as unreadable.
+the static file does not list is kept and counted as missing in the caption; a static
+location the live feed does not list is counted too (not shown on the page yet). If the
+static file cannot be fetched or read, the page shows an error and no figures. The static
+file supplies `publish` and `power_type` only, and its `status` is ignored. Only a boolean
+`false` or the text "false" (any case) marks a location unpublished; any other value, or no
+value, counts as published, and one unpublished entry wins over any number of published
+ones. The filter fails closed: a static file in which no location carries a `publish` key
+is an error, not a file where everything is published. Location id, `uid` and connector id
+are matched as text with surrounding spaces removed; a location with no usable id and an
+EVSE with no usable `uid` are dropped, and the counts are over distinct location ids. A
+static file that lists no locations, or none of the live ones, is treated as unreadable.
 
 ## Operator scorecard (`scorecard.py`)
 
-Pure functions, not yet on the page. `build_scorecard(dynamic_zip, static_zip, now)` takes
-one dynamic snapshot, the static file and the fetch time, and returns one row per operator
-(`party_id` only) plus the unpublished and unmatched location counts. It applies the same
-publish filter and `(location_id, evse_uid)` grain as the stale share, through
-`stale.published_evses`. Each column is its own measurement; there is no composite score.
+Pure functions, not yet on the page. `build_scorecard(snapshot, now)` takes one `Snapshot`
+and the fetch time, and returns one row per operator (`party_id` only) plus the unpublished
+and unmatched location counts. The publish filter and the `(location_id, evse_uid)` grain
+are those of `snapshot.py`, so they match the stale share. Each column is its own
+measurement; there is no composite score.
 
 - **Freshness:** stale share over 24 hours, with median and p90 age in hours. A missing or
   unreadable `last_updated` is counted as unknown and left out of the share and the ages.
@@ -55,10 +66,9 @@ publish filter and `(location_id, evse_uid)` grain as the stale share, through
   across operators is a collision of short ids and does not count.
 - **DC share, context only:** `power_type` from the static file, joined on
   `(location_id, evse_uid, connector id)`. Connectors the static file does not match are
-  counted as unmatched and left out of the share, never guessed. Read the other columns
-  against it (finding 5); it is not a quality measure.
-
-The static file supplies `publish` and `power_type` only; its `status` is ignored.
+  counted as unmatched and left out of the share, never guessed. A connector with no usable
+  id is kept and counts as unmatched. Read the other columns against it (finding 5); it is
+  not a quality measure.
 
 ## Run
 
@@ -69,9 +79,10 @@ uv run --project dashboard streamlit run dashboard/app.py
 uv run --project dashboard pytest dashboard/tests
 ```
 
-The stale-share tests use in-memory synthetic snapshots; the scorecard tests and a few
-stale-share tests use a small fixture trimmed from one real capture
-(`tests/fixtures/SOURCE.md`). No test touches the network.
+The data-rule tests (`test_snapshot.py`) and the stale-share tests use in-memory synthetic
+feeds built in `tests/conftest.py`; the scorecard tests and the real-fixture data-rule
+tests use a small fixture trimmed from one real capture (`tests/fixtures/SOURCE.md`). No
+test touches the network.
 
 ### Hosting
 
@@ -88,9 +99,10 @@ viewed and cached in memory for ten minutes:
 
 `https://electrokinisi.yme.gov.gr/public/static_files/GR.IDRO.dynamic.data.latest.json.zip`
 
-The static file of the same registry, which supplies `publish` per location. It is about
-38 MB, changes about daily, and is cached in memory for 24 hours (only the id and flag map
-is kept):
+The static file of the same registry, which supplies `publish` per location and
+`power_type` per connector. It is about 38 MB, changes about daily, and is cached in memory
+for 24 hours (only the read result is kept: the location ids, the unpublished ids and the
+power types by connector, never the archive):
 
 `https://electrokinisi.yme.gov.gr/public/static_files/GR.IDRO.static.data.latest.json.zip`
 

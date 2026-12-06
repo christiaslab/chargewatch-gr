@@ -11,13 +11,11 @@ import urllib.request
 from datetime import UTC, datetime
 
 import streamlit as st
+from snapshot import SnapshotError, StaticFile, read_snapshot, read_static
 from stale import (
     DEFAULT_THRESHOLD,
     MIN_CHARTED_POINTS,
-    SnapshotError,
     national_stale_share,
-    parse_registry,
-    parse_snapshot,
     split_by_size,
     stale_share_by_operator,
 )
@@ -26,7 +24,7 @@ from view import DATA_NOTES_URL, REPO_URL, TOKENS, chart_spec, hero, registry_no
 FEED_URL = (
     "https://electrokinisi.yme.gov.gr/public/static_files/GR.IDRO.dynamic.data.latest.json.zip"
 )
-REGISTRY_URL = (
+STATIC_URL = (
     "https://electrokinisi.yme.gov.gr/public/static_files/GR.IDRO.static.data.latest.json.zip"
 )
 FETCH_TIMEOUT_SECONDS = 30
@@ -46,11 +44,11 @@ def fetch_snapshot(url: str = FEED_URL) -> tuple[bytes, datetime]:
 
 
 @st.cache_data(ttl=86400, show_spinner="Fetching the registry file...")
-def fetch_registry(url: str = REGISTRY_URL) -> dict[str, bool]:
-    """Location id to publish flag from the static file, which changes about daily.
+def fetch_static(url: str = STATIC_URL) -> StaticFile:
+    """The static file's ids, publish flags and power types; the file changes about daily.
 
-    The parsed map is cached, not the 38 MB archive. Failures are not cached."""
-    return parse_registry(_download(url))
+    The read result is cached, not the 38 MB archive. Failures are not cached."""
+    return read_static(_download(url))
 
 
 def theme_tokens() -> dict[str, str]:
@@ -81,7 +79,7 @@ except Exception as exc:  # any network failure is shown to the viewer, never ra
     st.stop()
 
 try:
-    registry = fetch_registry()
+    static = fetch_static()
 except SnapshotError as exc:
     st.error(f"The registry file responded, but could not be read: {exc}. No figures are shown.")
     st.stop()
@@ -93,18 +91,17 @@ except Exception as exc:  # the publish flag lives only here, so without it noth
     st.stop()
 
 try:
-    parsed = parse_snapshot(payload, registry)
+    snap = read_snapshot(payload, static)
 except SnapshotError as exc:
     st.error(f"The feed responded, but the snapshot could not be read: {exc}.")
     st.stop()
 
-records = parsed.points
-summaries = stale_share_by_operator(records, fetched_at, DEFAULT_THRESHOLD)
-national = national_stale_share(records, fetched_at, DEFAULT_THRESHOLD)
+summaries = stale_share_by_operator(snap.points, fetched_at, DEFAULT_THRESHOLD)
+national = national_stale_share(snap.points, fetched_at, DEFAULT_THRESHOLD)
 charted, small = split_by_size(summaries, MIN_CHARTED_POINTS)
 
 st.markdown(hero(national, len(summaries), fetched_at, tokens), unsafe_allow_html=True)
-st.caption(registry_note(parsed.unpublished_locations, parsed.unmatched_locations))
+st.caption(registry_note(snap.unpublished_locations, snap.unmatched_locations))
 
 st.subheader("Stale share by operator")
 if charted and national.share is not None:
