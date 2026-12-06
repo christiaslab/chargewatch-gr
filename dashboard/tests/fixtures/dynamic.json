@@ -1,0 +1,2841 @@
+{
+ "Locations": [
+  {
+   "country_code": "GR",
+   "party_id": "PPC",
+   "id": "GR-PPC-Scs32622-L",
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000002027-1",
+     "evse_id": "GR*PPC*E0000002027*1",
+     "status": "UNKNOWN",
+     "connectors": [
+      {
+       "id": "112844"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:13"
+    },
+    {
+     "uid": "GR-PPC-E000100327-1",
+     "evse_id": "GR*PPC*E000100327*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "119074"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:13"
+    },
+    {
+     "uid": "GR-PPC-E0000002493-1",
+     "evse_id": "GR*PPC*E0000002493*1",
+     "status": "OUTOFORDER",
+     "connectors": [
+      {
+       "id": "145585"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:13"
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-RHA-79-1",
+     "evse_id": "GR*PPC*EDEIBLUE*RHA*79*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "148879"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:13"
+    }
+   ],
+   "last_updated": "2026-12-06T06:04:13"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "PPC",
+   "id": "GR-PPC-Scs32623-L",
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000001990-2",
+     "evse_id": "GR*PPC*E0000001990*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112845"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:45"
+    },
+    {
+     "uid": "GR-PPC-E0000001990-1",
+     "evse_id": "GR*PPC*E0000001990*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112846"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:45"
+    },
+    {
+     "uid": "GR-PPC-E0000002082-2",
+     "evse_id": "GR*PPC*E0000002082*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112847"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:45"
+    },
+    {
+     "uid": "GR-PPC-E0000002082-1",
+     "evse_id": "GR*PPC*E0000002082*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112848"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:45"
+    },
+    {
+     "uid": "GR-PPC-E0000002086-2",
+     "evse_id": "GR*PPC*E0000002086*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112849"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:45"
+    },
+    {
+     "uid": "GR-PPC-E0000002086-1",
+     "evse_id": "GR*PPC*E0000002086*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112850"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:46"
+    }
+   ],
+   "last_updated": "2026-12-06T06:04:46"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "PPC",
+   "id": "GR-PPC-Scs32625-L",
+   "evses": [
+    {
+     "uid": "GR-PPC-EACW2245020S5054-1",
+     "evse_id": "GR*PPC*EACW2245020S5054*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112856"
+      }
+     ],
+     "last_updated": "2026-12-06T06:02:53"
+    },
+    {
+     "uid": "GR-PPC-ETACW2241922T5144-1",
+     "evse_id": "GR*PPC*ETACW2241922T5144*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "138583"
+      }
+     ],
+     "last_updated": "2026-12-06T06:02:53"
+    },
+    {
+     "uid": "GR-PPC-ETACW2241922T5161-1",
+     "evse_id": "GR*PPC*ETACW2241922T5161*1",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "138584"
+      }
+     ],
+     "last_updated": "2026-12-06T06:02:53"
+    },
+    {
+     "uid": "GR-PPC-ETACW2241922T5153-1",
+     "evse_id": "GR*PPC*ETACW2241922T5153*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "141104"
+      }
+     ],
+     "last_updated": "2026-12-06T06:02:53"
+    }
+   ],
+   "last_updated": "2026-12-06T06:02:53"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "PPC",
+   "id": "GR-PPC-Scs32626-L",
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000002146-1",
+     "evse_id": "GR*PPC*E0000002146*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112859"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:56"
+    },
+    {
+     "uid": "GR-PPC-E0000002146-2",
+     "evse_id": "GR*PPC*E0000002146*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112860"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:56"
+    },
+    {
+     "uid": "GR-PPC-E000100341-1",
+     "evse_id": "GR*PPC*E000100341*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "132519"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:56"
+    },
+    {
+     "uid": "GR-PPC-E000100348-1",
+     "evse_id": "GR*PPC*E000100348*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "132520"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:56"
+    },
+    {
+     "uid": "GR-PPC-E000100349-1",
+     "evse_id": "GR*PPC*E000100349*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "132521"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:56"
+    },
+    {
+     "uid": "GR-PPC-E000100296-1",
+     "evse_id": "GR*PPC*E000100296*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "134540"
+      }
+     ],
+     "last_updated": "2026-12-06T06:04:56"
+    }
+   ],
+   "last_updated": "2026-12-06T06:04:56"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "PPC",
+   "id": "GR-PPC-Scs32627-L",
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000002803-1",
+     "evse_id": "GR*PPC*E0000002803*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112861"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:44"
+    },
+    {
+     "uid": "GR-PPC-E0000002803-2",
+     "evse_id": "GR*PPC*E0000002803*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112862"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:44"
+    }
+   ],
+   "last_updated": "2026-12-06T06:05:44"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "PPC",
+   "id": "GR-PPC-Scs32628-L",
+   "evses": [
+    {
+     "uid": "GR-PPC-ETACW2245120T0032-1",
+     "evse_id": "GR*PPC*ETACW2245120T0032*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112863"
+      }
+     ],
+     "last_updated": "2026-12-06T06:06:26"
+    },
+    {
+     "uid": "GR-PPC-ETACW2245120T0007-1",
+     "evse_id": "GR*PPC*ETACW2245120T0007*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112864"
+      }
+     ],
+     "last_updated": "2026-12-06T06:06:26"
+    },
+    {
+     "uid": "GR-PPC-ETACW2245120T0026-1",
+     "evse_id": "GR*PPC*ETACW2245120T0026*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112865"
+      }
+     ],
+     "last_updated": "2026-12-06T06:06:26"
+    },
+    {
+     "uid": "GR-PPC-ETACW2245120T0030-1",
+     "evse_id": "GR*PPC*ETACW2245120T0030*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112866"
+      }
+     ],
+     "last_updated": "2026-12-06T06:06:26"
+    },
+    {
+     "uid": "GR-PPC-E0002000733-1",
+     "evse_id": "GR*PPC*E0002000733*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "122978"
+      }
+     ],
+     "last_updated": "2026-12-06T06:06:26"
+    },
+    {
+     "uid": "GR-PPC-E0002000733-2",
+     "evse_id": "GR*PPC*E0002000733*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "122979"
+      }
+     ],
+     "last_updated": "2026-12-06T06:06:26"
+    }
+   ],
+   "last_updated": "2026-12-06T06:06:26"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "PPC",
+   "id": "GR-PPC-Scs32629-L",
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000002289-2",
+     "evse_id": "GR*PPC*E0000002289*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112867"
+      }
+     ],
+     "last_updated": "2026-12-06T06:03:04"
+    },
+    {
+     "uid": "GR-PPC-E0000002289-1",
+     "evse_id": "GR*PPC*E0000002289*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112868"
+      }
+     ],
+     "last_updated": "2026-12-06T06:03:04"
+    }
+   ],
+   "last_updated": "2026-12-06T06:03:04"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "PPC",
+   "id": "GR-PPC-Scs32630-L",
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000001954-2",
+     "evse_id": "GR*PPC*E0000001954*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112869"
+      }
+     ],
+     "last_updated": "2026-12-06T06:06:34"
+    },
+    {
+     "uid": "GR-PPC-E0000001954-1",
+     "evse_id": "GR*PPC*E0000001954*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112870"
+      }
+     ],
+     "last_updated": "2026-12-06T06:06:34"
+    },
+    {
+     "uid": "GR-PPC-E0000002204-2",
+     "evse_id": "GR*PPC*E0000002204*2",
+     "status": "OUTOFORDER",
+     "connectors": [
+      {
+       "id": "112871"
+      }
+     ],
+     "last_updated": "2026-12-06T06:06:34"
+    },
+    {
+     "uid": "GR-PPC-E0000002204-1",
+     "evse_id": "GR*PPC*E0000002204*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "112872"
+      }
+     ],
+     "last_updated": "2026-12-06T06:06:34"
+    }
+   ],
+   "last_updated": "2026-12-06T06:06:34"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "PPC",
+   "id": "GR-PPC-Scs32624-L",
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000002033-2",
+     "evse_id": "GR*PPC*E0000002033*2",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "112851"
+      }
+     ],
+     "last_updated": "2026-02-19T13:56:52"
+    },
+    {
+     "uid": "GR-PPC-E0000002033-1",
+     "evse_id": "GR*PPC*E0000002033*1",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "112852"
+      }
+     ],
+     "last_updated": "2026-02-19T13:56:52"
+    },
+    {
+     "uid": "GR-PPC-E0000002073-2",
+     "evse_id": "GR*PPC*E0000002073*2",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "112853"
+      }
+     ],
+     "last_updated": "2026-02-19T13:56:53"
+    },
+    {
+     "uid": "GR-PPC-E0000002073-1",
+     "evse_id": "GR*PPC*E0000002073*1",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "112854"
+      }
+     ],
+     "last_updated": "2026-02-19T13:56:53"
+    },
+    {
+     "uid": "GR-PPC-E0000002584-1",
+     "evse_id": "GR*PPC*E0000002584*1",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "119033"
+      }
+     ],
+     "last_updated": "2026-02-19T13:56:53"
+    },
+    {
+     "uid": "GR-PPC-E0000002584-2",
+     "evse_id": "GR*PPC*E0000002584*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "119034"
+      }
+     ],
+     "last_updated": "2026-02-19T13:56:53"
+    }
+   ],
+   "last_updated": "2026-12-06T06:03:53"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "PPC",
+   "id": "GR-PPC-Scs32693-L",
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000001996-2",
+     "evse_id": "GR*PPC*E0000001996*2",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "113116"
+      }
+     ],
+     "last_updated": "2026-11-16T12:53:59"
+    },
+    {
+     "uid": "GR-PPC-E0000001996-1",
+     "evse_id": "GR*PPC*E0000001996*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113117"
+      }
+     ],
+     "last_updated": "2026-11-16T12:53:59"
+    },
+    {
+     "uid": "GR-PPC-E0000002115-2",
+     "evse_id": "GR*PPC*E0000002115*2",
+     "status": "OUTOFORDER",
+     "connectors": [
+      {
+       "id": "113118"
+      }
+     ],
+     "last_updated": "2026-11-16T12:53:59"
+    },
+    {
+     "uid": "GR-PPC-E0000002115-1",
+     "evse_id": "GR*PPC*E0000002115*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113119"
+      }
+     ],
+     "last_updated": "2026-11-16T12:53:59"
+    },
+    {
+     "uid": "GR-PPC-E0000002078-2",
+     "evse_id": "GR*PPC*E0000002078*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113120"
+      }
+     ],
+     "last_updated": "2026-12-06T05:48:32"
+    },
+    {
+     "uid": "GR-PPC-E0000002078-1",
+     "evse_id": "GR*PPC*E0000002078*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113121"
+      }
+     ],
+     "last_updated": "2026-12-06T05:48:32"
+    },
+    {
+     "uid": "GR-PPC-E0000002394-2",
+     "evse_id": "GR*PPC*E0000002394*2",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "113122"
+      }
+     ],
+     "last_updated": "2026-12-06T05:48:32"
+    },
+    {
+     "uid": "GR-PPC-E0000002394-1",
+     "evse_id": "GR*PPC*E0000002394*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113123"
+      }
+     ],
+     "last_updated": "2026-12-06T05:48:33"
+    },
+    {
+     "uid": "GR-PPC-E0000002193-2",
+     "evse_id": "GR*PPC*E0000002193*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113124"
+      }
+     ],
+     "last_updated": "2026-12-06T05:48:33"
+    },
+    {
+     "uid": "GR-PPC-E0000002193-1",
+     "evse_id": "GR*PPC*E0000002193*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113125"
+      }
+     ],
+     "last_updated": "2026-12-06T05:48:33"
+    },
+    {
+     "uid": "GR-PPC-E0000001996-3",
+     "evse_id": "GR*PPC*E0000001996*3",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "145612"
+      }
+     ],
+     "last_updated": "2026-11-16T12:54:00"
+    },
+    {
+     "uid": "GR-PPC-E0000001996-4",
+     "evse_id": "GR*PPC*E0000001996*4",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "145613"
+      }
+     ],
+     "last_updated": "2026-11-16T12:54:01"
+    },
+    {
+     "uid": "GR-PPC-E0000001996-5",
+     "evse_id": "GR*PPC*E0000001996*5",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "145616"
+      }
+     ],
+     "last_updated": "2026-11-16T12:54:01"
+    },
+    {
+     "uid": "GR-PPC-E0000001996-6",
+     "evse_id": "GR*PPC*E0000001996*6",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "145617"
+      }
+     ],
+     "last_updated": "2026-11-16T12:54:01"
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-87-1",
+     "evse_id": "GR*PPC*EDEIBLUE*AHGRY*87*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "147248"
+      }
+     ],
+     "last_updated": "2026-12-06T05:48:33"
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-87-2",
+     "evse_id": "GR*PPC*EDEIBLUE*AHGRY*87*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "147249"
+      }
+     ],
+     "last_updated": "2026-12-06T05:48:33"
+    }
+   ],
+   "last_updated": "2026-12-06T05:48:33"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "PPC",
+   "id": "GR-PPC-Scs43190-L",
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000001996-1",
+     "evse_id": "GR*PPC*E0000001996*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "148835"
+      }
+     ],
+     "last_updated": "2026-12-06T06:03:31"
+    },
+    {
+     "uid": "GR-PPC-E0000001996-2",
+     "evse_id": "GR*PPC*E0000001996*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "148836"
+      }
+     ],
+     "last_updated": "2026-12-06T06:03:31"
+    },
+    {
+     "uid": "GR-PPC-E0000001996-3",
+     "evse_id": "GR*PPC*E0000001996*3",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "148837"
+      }
+     ],
+     "last_updated": "2026-12-06T06:03:31"
+    },
+    {
+     "uid": "GR-PPC-E0000001996-4",
+     "evse_id": "GR*PPC*E0000001996*4",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "148838"
+      }
+     ],
+     "last_updated": "2026-12-06T06:03:31"
+    },
+    {
+     "uid": "GR-PPC-E0000001996-5",
+     "evse_id": "GR*PPC*E0000001996*5",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "148839"
+      }
+     ],
+     "last_updated": "2026-12-06T06:03:31"
+    },
+    {
+     "uid": "GR-PPC-E0000001996-6",
+     "evse_id": "GR*PPC*E0000001996*6",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "148840"
+      }
+     ],
+     "last_updated": "2026-12-06T06:03:31"
+    },
+    {
+     "uid": "GR-PPC-E0000002115-1",
+     "evse_id": "GR*PPC*E0000002115*1",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "148841"
+      }
+     ],
+     "last_updated": "2026-12-06T06:03:31"
+    },
+    {
+     "uid": "GR-PPC-E0000002115-2",
+     "evse_id": "GR*PPC*E0000002115*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "148842"
+      }
+     ],
+     "last_updated": "2026-12-06T06:03:31"
+    }
+   ],
+   "last_updated": "2026-12-06T06:03:31"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "PPC",
+   "id": "GR-PPC-Scs32679-L",
+   "evses": [
+    {
+     "uid": "GR-PPC-E0000002935-2",
+     "evse_id": "GR*PPC*E0000002935*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113063"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0000002935-1",
+     "evse_id": "GR*PPC*E0000002935*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113064"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0000002938-1",
+     "evse_id": "GR*PPC*E0000002938*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113065"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0000002938-2",
+     "evse_id": "GR*PPC*E0000002938*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113066"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0000002839-1",
+     "evse_id": "GR*PPC*E0000002839*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113067"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0000002839-2",
+     "evse_id": "GR*PPC*E0000002839*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113068"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0000002774-1",
+     "evse_id": "GR*PPC*E0000002774*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113069"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0000002774-2",
+     "evse_id": "GR*PPC*E0000002774*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113070"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0000003050-1",
+     "evse_id": "GR*PPC*E0000003050*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113071"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0000003050-2",
+     "evse_id": "GR*PPC*E0000003050*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "113072"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0002000900-1",
+     "evse_id": "GR*PPC*E0002000900*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "143312"
+      },
+      {
+       "id": "143314",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.4",
+             "step_size": 1
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0002000900-2",
+     "evse_id": "GR*PPC*E0002000900*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "143313"
+      },
+      {
+       "id": "143315",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.4",
+             "step_size": 1
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0002000909-1",
+     "evse_id": "GR*PPC*E0002000909*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "143316"
+      },
+      {
+       "id": "143318",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.4",
+             "step_size": 1
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-E0002000909-2",
+     "evse_id": "GR*PPC*E0002000909*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "143317"
+      },
+      {
+       "id": "143319",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.4",
+             "step_size": 1
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-76-1",
+     "evse_id": "GR*PPC*EDEIBLUE*AHGRY*76*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "146974"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-76-2",
+     "evse_id": "GR*PPC*EDEIBLUE*AHGRY*76*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "146975"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-89-1",
+     "evse_id": "GR*PPC*EDEIBLUE*AHGRY*89*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "147529"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-89-2",
+     "evse_id": "GR*PPC*EDEIBLUE*AHGRY*89*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "147530"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-90-1",
+     "evse_id": "GR*PPC*EDEIBLUE*AHGRY*90*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "147531"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    },
+    {
+     "uid": "GR-PPC-EDEIBLUE-AHGRY-90-2",
+     "evse_id": "GR*PPC*EDEIBLUE*AHGRY*90*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "147532"
+      }
+     ],
+     "last_updated": "2026-12-06T05:37:13"
+    }
+   ],
+   "last_updated": "2026-12-06T05:37:13"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "NRG",
+   "id": "GR-NRG-S10",
+   "evses": [
+    {
+     "uid": "07527675-eff2-442a-930b-a17579e521c7",
+     "evse_id": "GR*NRG*E253*1",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "07527675-eff2-442a-930b-a17579e521c7",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.5400",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-05T09:29:42.597"
+    },
+    {
+     "uid": "8c15dcfb-f367-4bbc-a042-ffa472d9b75c",
+     "evse_id": "GR*NRG*E253*2",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "8c15dcfb-f367-4bbc-a042-ffa472d9b75c",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.5400",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-05T09:29:42.63"
+    },
+    {
+     "uid": "86ba73ee-9841-4767-9ab5-968848b27353",
+     "evse_id": "GR*NRG*E253*3",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "86ba73ee-9841-4767-9ab5-968848b27353",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-05T09:29:42.663"
+    }
+   ],
+   "last_updated": "2026-12-05T09:29:42.663"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "NRG",
+   "id": "GR-NRG-S100",
+   "evses": [
+    {
+     "uid": "84f98e87-d7e8-41e6-af8d-6a8877fc7dc4",
+     "evse_id": "GR*NRG*E134*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "84f98e87-d7e8-41e6-af8d-6a8877fc7dc4",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-05T16:30:32.923"
+    },
+    {
+     "uid": "4918e5de-5598-413a-88d7-4ffe5f281673",
+     "evse_id": "GR*NRG*E134*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "4918e5de-5598-413a-88d7-4ffe5f281673",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.5400",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-05T16:30:32.96"
+    },
+    {
+     "uid": "d5600760-3ac9-415d-bd1a-702996e2a794",
+     "evse_id": "GR*NRG*E134*3",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "d5600760-3ac9-415d-bd1a-702996e2a794",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.5400",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-05T16:30:32.997"
+    },
+    {
+     "uid": "77dda985-f759-42ff-8d1b-ff71928e92f0",
+     "evse_id": "GR*NRG*E41123*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "77dda985-f759-42ff-8d1b-ff71928e92f0"
+      }
+     ],
+     "last_updated": "2026-12-04T12:59:32.38"
+    },
+    {
+     "uid": "4a3d155d-7cbb-475f-bd33-8fec181e5d79",
+     "evse_id": "GR*NRG*E41123*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "4a3d155d-7cbb-475f-bd33-8fec181e5d79"
+      }
+     ],
+     "last_updated": "2026-12-04T12:59:32.71"
+    }
+   ],
+   "last_updated": "2026-12-05T16:30:32.997"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "NRG",
+   "id": "GR-NRG-S1001",
+   "evses": [
+    {
+     "uid": "4e4f3a18-e7ea-4940-bd1f-34a4dd3ac515",
+     "evse_id": "GR*NRG*E5444*1",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "4e4f3a18-e7ea-4940-bd1f-34a4dd3ac515",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-05T22:37:53.013"
+    },
+    {
+     "uid": "35fc81bb-0564-495d-aebd-8c7415bb34d7",
+     "evse_id": "GR*NRG*E5445*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "35fc81bb-0564-495d-aebd-8c7415bb34d7",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-06T05:19:03.083"
+    }
+   ],
+   "last_updated": "2026-12-06T05:19:03.083"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "NRG",
+   "id": "GR-NRG-S1002",
+   "evses": [
+    {
+     "uid": "8d76a194-0872-46d0-9a8e-6d700666aedc",
+     "evse_id": "GR*NRG*E5446*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "8d76a194-0872-46d0-9a8e-6d700666aedc",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-11-28T14:08:54.403"
+    }
+   ],
+   "last_updated": "2026-11-28T14:08:54.403"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "NRG",
+   "id": "GR-NRG-S1003",
+   "evses": [
+    {
+     "uid": "557b179f-707a-4e37-bf54-7ee806d28a33",
+     "evse_id": "GR*NRG*E5447*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "557b179f-707a-4e37-bf54-7ee806d28a33",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-03T21:39:20.437"
+    },
+    {
+     "uid": "4666d47f-3b59-46a5-97ee-7744528ea83c",
+     "evse_id": "GR*NRG*E5448*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "4666d47f-3b59-46a5-97ee-7744528ea83c",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-04T09:04:42.687"
+    },
+    {
+     "uid": "520514d9-0ee3-4c3c-bd2c-0d5ca7bf4a5c",
+     "evse_id": "GR*NRG*E5449*1",
+     "status": "OUTOFORDER",
+     "connectors": [
+      {
+       "id": "520514d9-0ee3-4c3c-bd2c-0d5ca7bf4a5c",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-03T14:12:20.313"
+    },
+    {
+     "uid": "dbe9e889-67f7-4e9b-b1bc-80d4f0623c7f",
+     "evse_id": "GR*NRG*E5449*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "dbe9e889-67f7-4e9b-b1bc-80d4f0623c7f",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-03T14:12:20.593"
+    }
+   ],
+   "last_updated": "2026-12-04T09:04:42.687"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "NRG",
+   "id": "GR-NRG-S1004",
+   "evses": [
+    {
+     "uid": "5450",
+     "evse_id": "GR*NRG*E5450*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "bc8c5ae6-3901-427f-8151-466afde9d56d",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "27c99fea-903e-46dd-956d-23fbd9ce0544",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-05-06T15:54:03.057"
+    },
+    {
+     "uid": "bc8c5ae6-3901-427f-8151-466afde9d56d",
+     "evse_id": "GR*NRG*E5450*1",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "bc8c5ae6-3901-427f-8151-466afde9d56d",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-11-17T14:11:44.927"
+    },
+    {
+     "uid": "27c99fea-903e-46dd-956d-23fbd9ce0544",
+     "evse_id": "GR*NRG*E5450*2",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "27c99fea-903e-46dd-956d-23fbd9ce0544",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-11-17T14:11:44.803"
+    }
+   ],
+   "last_updated": "2026-11-17T14:11:44.927"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "NRG",
+   "id": "GR-NRG-S1005",
+   "evses": [
+    {
+     "uid": "a14f7834-972b-4579-a199-7c922e42a387",
+     "evse_id": "GR*NRG*E5451*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "a14f7834-972b-4579-a199-7c922e42a387",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-11-11T11:37:05.08"
+    },
+    {
+     "uid": "ebc4d9f1-c059-4a89-99cf-8ce6a92c0d5d",
+     "evse_id": "GR*NRG*E5451*2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "ebc4d9f1-c059-4a89-99cf-8ce6a92c0d5d",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-11-11T11:37:05.36"
+    }
+   ],
+   "last_updated": "2026-11-11T11:37:05.36"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "NRG",
+   "id": "GR-NRG-S1006",
+   "evses": [
+    {
+     "uid": "ccf38ca7-faad-4759-8bc0-2988ae4dd0a4",
+     "evse_id": "GR*NRG*E5452*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "ccf38ca7-faad-4759-8bc0-2988ae4dd0a4",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-05T20:39:33.21"
+    },
+    {
+     "uid": "87427409-8298-46ae-92c2-d134f4b69c05",
+     "evse_id": "GR*NRG*E5452*2",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "87427409-8298-46ae-92c2-d134f4b69c05",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-05T20:39:32.843"
+    }
+   ],
+   "last_updated": "2026-12-05T20:39:33.21"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "NRG",
+   "id": "GR-NRG-S16",
+   "evses": [
+    {
+     "uid": "9e2e642c-50af-4c31-853a-14a2eb19ce65",
+     "evse_id": "GR*NRG*E41*1",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "9e2e642c-50af-4c31-853a-14a2eb19ce65",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-10-22T13:08:09.57"
+    }
+   ],
+   "last_updated": "2026-10-22T13:23:09.3"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "JLT",
+   "id": "GR-JLT-S57",
+   "evses": [
+    {
+     "uid": "974",
+     "evse_id": "GR*JLT*Eb5cdb146-1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "172"
+      }
+     ],
+     "last_updated": "2026-12-04T12:39:29"
+    },
+    {
+     "uid": "977",
+     "evse_id": "GR*JLT*Eb5cdb146-2",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "180"
+      }
+     ],
+     "last_updated": "2026-12-04T12:39:28"
+    }
+   ],
+   "last_updated": "2026-12-04T12:39:29"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "NRG",
+   "id": "GR-NRG-S434",
+   "evses": [
+    {
+     "uid": "974",
+     "evse_id": "GR*NRG*E723*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "974",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.36",
+             "step_size": 1000
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.36",
+             "step_size": 1000
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.36",
+             "step_size": 1000
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.3600",
+             "vat": "6.0000",
+             "step_size": 1000
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.36",
+             "step_size": 1000
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.36",
+             "step_size": 1000
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-05-07T11:38:43"
+    },
+    {
+     "uid": "975",
+     "evse_id": "GR*NRG*E724*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "975",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.36",
+             "step_size": 1000
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.36",
+             "step_size": 1000
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.36",
+             "step_size": 1000
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.36",
+             "step_size": 1000
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.3600",
+             "vat": "6.0000",
+             "step_size": 1000
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "currency": "EUR",
+         "type": "DEFAULT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.36",
+             "step_size": 1000
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-05-07T11:38:43"
+    },
+    {
+     "uid": "bcc98a5b-d804-4d25-b67c-2f561053f54f",
+     "evse_id": "GR*NRG*E723*1",
+     "status": "UNKNOWN",
+     "connectors": [
+      {
+       "id": "bcc98a5b-d804-4d25-b67c-2f561053f54f",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-11-09T11:01:45.76"
+    },
+    {
+     "uid": "e0bb8696-e92e-43be-a260-13e5d8c40e66",
+     "evse_id": "GR*NRG*E724*1",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "e0bb8696-e92e-43be-a260-13e5d8c40e66",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "FLAT",
+             "price": "0",
+             "vat": "24"
+            },
+            {
+             "type": "ENERGY",
+             "price": "0.4200",
+             "vat": "6",
+             "step_size": 1000
+            },
+            {
+             "type": "PARKING_TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            },
+            {
+             "type": "TIME",
+             "price": "0",
+             "vat": "24",
+             "step_size": 60
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-06-25T11:54:13.14"
+    }
+   ],
+   "last_updated": "2026-11-09T11:01:45.76"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "WAV",
+   "id": "GR-WAV-S149",
+   "evses": [
+    {
+     "uid": "974",
+     "evse_id": "GR*WAV*E61351",
+     "status": "CHARGING",
+     "connectors": [
+      {
+       "id": "987",
+       "_openapiTariffs": [
+        {
+         "currency": "EUR",
+         "type": "AD_HOC_PAYMENT",
+         "elements": [
+          {
+           "price_components": [
+            {
+             "type": "ENERGY",
+             "price": "0.43",
+             "vat": "6",
+             "step_size": 1
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "last_updated": "2026-12-06T00:24:43"
+    }
+   ],
+   "last_updated": "2026-12-06T00:24:43"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "LDL",
+   "id": "GR-LDL-S18684219",
+   "evses": [
+    {
+     "uid": "GR-LDL-E78463740",
+     "evse_id": "GR-LDL-E00000062",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "93122481"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    },
+    {
+     "uid": "GR-LDL-E78463741",
+     "evse_id": "GR-LDL-E00000061",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "93122482"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    },
+    {
+     "uid": "GR-LDL-E78463742",
+     "evse_id": "GR-LDL-E00000063",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "93122483"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    }
+   ],
+   "last_updated": "2026-12-06T06:05:05"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "LDL",
+   "id": "GR-LDL-S32158432",
+   "evses": [
+    {
+     "uid": "GR-LDL-E112256079",
+     "evse_id": "GR-LDL-E00000205",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "129923113"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    },
+    {
+     "uid": "GR-LDL-E112256080",
+     "evse_id": "GR-LDL-E00000206",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "129923114"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    }
+   ],
+   "last_updated": "2026-12-06T06:05:05"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "LDL",
+   "id": "GR-LDL-S32160602",
+   "evses": [
+    {
+     "uid": "GR-LDL-E112259770",
+     "evse_id": "GR-LDL-E00000210",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "129927627"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    },
+    {
+     "uid": "GR-LDL-E112259771",
+     "evse_id": "GR-LDL-E00000209",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "129927628"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    }
+   ],
+   "last_updated": "2026-12-06T06:05:05"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "LDL",
+   "id": "GR-LDL-S32160653",
+   "evses": [
+    {
+     "uid": "GR-LDL-E112259801",
+     "evse_id": "GR-LDL-E00000207",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "129927658"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    },
+    {
+     "uid": "GR-LDL-E112259802",
+     "evse_id": "GR-LDL-E00000208",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "129927659"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    }
+   ],
+   "last_updated": "2026-12-06T06:05:05"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "LDL",
+   "id": "GR-LDL-S37814892",
+   "evses": [
+    {
+     "uid": "GR-LDL-E120025513",
+     "evse_id": "GR-LDL-E00000219",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "138329934"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    },
+    {
+     "uid": "GR-LDL-E120025514",
+     "evse_id": "GR-LDL-E00000220",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "138329935"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    }
+   ],
+   "last_updated": "2026-12-06T06:05:05"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "LDL",
+   "id": "GR-LDL-S38045814",
+   "evses": [
+    {
+     "uid": "GR-LDL-E120025083",
+     "evse_id": "GR-LDL-E00000223",
+     "status": "OUTOFORDER",
+     "connectors": [
+      {
+       "id": "138329502"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    },
+    {
+     "uid": "GR-LDL-E120025084",
+     "evse_id": "GR-LDL-E00000224",
+     "status": "AVAILABLE",
+     "connectors": [
+      {
+       "id": "138329503"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    }
+   ],
+   "last_updated": "2026-12-06T06:05:05"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "LDL",
+   "id": "GR-LDL-S38392214",
+   "evses": [
+    {
+     "uid": "GR-LDL-E112253139",
+     "evse_id": "GR-LDL-E00000216",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "129920145"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    },
+    {
+     "uid": "GR-LDL-E112253140",
+     "evse_id": "GR-LDL-E00000215",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "129920146"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    }
+   ],
+   "last_updated": "2026-12-06T06:05:05"
+  },
+  {
+   "country_code": "GR",
+   "party_id": "LDL",
+   "id": "GR-LDL-S38393180",
+   "evses": [
+    {
+     "uid": "GR-LDL-E112253664",
+     "evse_id": "GR-LDL-E00000099",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "129920676"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    },
+    {
+     "uid": "GR-LDL-E112253665",
+     "evse_id": "GR-LDL-E00000098",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "129920677"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    },
+    {
+     "uid": "GR-LDL-E112253666",
+     "evse_id": "GR-LDL-E00000097",
+     "status": "INOPERATIVE",
+     "connectors": [
+      {
+       "id": "129920678"
+      }
+     ],
+     "last_updated": "2026-12-06T06:05:05"
+    }
+   ],
+   "last_updated": "2026-12-06T06:05:05"
+  }
+ ],
+ "status": "ok",
+ "statusDesc": "success"
+}

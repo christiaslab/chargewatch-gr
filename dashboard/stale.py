@@ -109,13 +109,25 @@ def _location_key(location_id: object) -> str:
     return "" if location_id is None else str(location_id).strip()
 
 
+location_key = _location_key  # public name for modules that join on the same key
+
+
 def parse_registry(zip_bytes: bytes) -> dict[str, bool]:
     """Location id to its ``publish`` flag, read from the static registry file.
 
     Ids are matched as stripped strings. Only a boolean false or the string "false" (any
     case) marks a location unpublished; a missing flag counts as published. If an id is
     listed twice, any unpublished entry wins. A registry with no usable id is an error."""
-    document = _read_json(zip_bytes)
+    return registry_from_document(_read_json(zip_bytes))
+
+
+def read_document(zip_bytes: bytes) -> object:
+    """The decoded JSON inside a feed archive, as served (zip, UTF-8 with or without BOM)."""
+    return _read_json(zip_bytes)
+
+
+def registry_from_document(document: object) -> dict[str, bool]:
+    """``parse_registry`` over an already decoded static document."""
     if not isinstance(document, dict) or not isinstance(document.get("Locations"), list):
         raise SnapshotError("the registry JSON has no 'Locations' list")
     registry: dict[str, bool] = {}
@@ -132,13 +144,49 @@ def parse_registry(zip_bytes: bytes) -> dict[str, bool]:
     return registry
 
 
+@dataclass(frozen=True)
+class PublishedEvse:
+    """One raw EVSE record kept by the publish filter, at its (location_id, uid) grain."""
+
+    location_id: str
+    evse_uid: str
+    operator: str
+    evse: Mapping[str, object]
+
+
+@dataclass(frozen=True)
+class PublishedEvses:
+    """The EVSE records the publish filter keeps, and the location counts it reports."""
+
+    evses: list[PublishedEvse]
+    unpublished_locations: int  # dynamic locations the registry marks publish == false
+    unmatched_locations: int  # dynamic locations the registry lacks; kept
+
+
 def parse_snapshot(zip_bytes: bytes, registry: Mapping[str, bool]) -> ParsedSnapshot:
     """Charge points of one snapshot, one per (location_id, uid).
 
     Locations the registry marks unpublished are dropped; locations it lacks are kept. Both
     counts are over distinct location ids. A non-empty registry that matches no location of
     the snapshot raises, since it cannot be the registry of this feed."""
-    document = _read_json(zip_bytes)
+    kept = published_evses(_read_json(zip_bytes), registry)
+    points = [
+        ChargePoint(
+            location_id=record.location_id,
+            evse_uid=record.evse_uid,
+            operator=record.operator,
+            last_updated=parse_timestamp(record.evse.get("last_updated")),
+        )
+        for record in kept.evses
+    ]
+    return ParsedSnapshot(points, kept.unpublished_locations, kept.unmatched_locations)
+
+
+def published_evses(document: object, registry: Mapping[str, bool]) -> PublishedEvses:
+    """The publish filter and the grain over an already decoded dynamic document.
+
+    The single home of the rules ``parse_snapshot`` applies: unpublished locations dropped,
+    locations the registry lacks kept, one record per (location_id, uid), the first seen."""
     if not isinstance(document, dict) or not isinstance(document.get("Locations"), list):
         raise SnapshotError("the JSON has no 'Locations' list")
 
@@ -146,7 +194,7 @@ def parse_snapshot(zip_bytes: bytes, registry: Mapping[str, bool]) -> ParsedSnap
     unmatched: set[str] = set()
     matched: set[str] = set()
     seen: set[tuple[str, str]] = set()
-    points: list[ChargePoint] = []
+    kept: list[PublishedEvse] = []
     for location in document["Locations"]:
         if not isinstance(location, dict):
             continue
@@ -172,17 +220,10 @@ def parse_snapshot(zip_bytes: bytes, registry: Mapping[str, bool]) -> ParsedSnap
             if key in seen:
                 continue
             seen.add(key)
-            points.append(
-                ChargePoint(
-                    location_id=key[0],
-                    evse_uid=key[1],
-                    operator=operator,
-                    last_updated=parse_timestamp(evse.get("last_updated")),
-                )
-            )
+            kept.append(PublishedEvse(key[0], key[1], operator, evse))
     if registry and not matched:
         raise SnapshotError("no location of the live feed appears in the registry file")
-    return ParsedSnapshot(points, len(unpublished), len(unmatched))
+    return PublishedEvses(kept, len(unpublished), len(unmatched))
 
 
 def _summarise(

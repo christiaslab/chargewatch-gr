@@ -1,7 +1,7 @@
 """Stale-share logic against a synthetic snapshot that mimics the real feed's defects.
 
 The fixture is built in memory: a zip holding one UTF-8-with-BOM JSON file, as served.
-No real feed data is stored in the repository.
+The tests at the end also read the small real fixture under ``tests/fixtures/``.
 """
 
 import io
@@ -9,6 +9,7 @@ import json
 import zipfile
 import zlib
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from stale import (
@@ -344,3 +345,34 @@ def test_archive_read_errors_are_wrapped(monkeypatch, error):
     monkeypatch.setattr(zipfile.ZipFile, "read", fail)
     with pytest.raises(SnapshotError):
         parse_snapshot(make_zip(snapshot()), REGISTRY)
+
+
+# Real fixture: one capture of both feeds, trimmed (tests/fixtures/SOURCE.md).
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _real_zip(name: str) -> bytes:
+    return make_zip(json.loads((FIXTURES / name).read_text(encoding="utf-8")))
+
+
+def test_real_fixture_publish_filter():
+    registry = parse_registry(_real_zip("static.json"))
+    assert registry["GR-PPC-Scs32624-L"] is False
+    assert registry["GR-NRG-S16"] is False
+    parsed = parse_snapshot(_real_zip("dynamic.json"), registry)
+    kept = {p.location_id for p in parsed.points}
+    assert not kept & {"GR-PPC-Scs32624-L", "GR-NRG-S16"}
+    assert parsed.unpublished_locations == 2
+    # GR-LDL-S38393180 is absent from the static fixture: kept and counted.
+    assert "GR-LDL-S38393180" in kept
+    assert parsed.unmatched_locations == 1
+
+
+def test_real_fixture_grain_is_location_and_uid():
+    parsed = parse_snapshot(_real_zip("dynamic.json"), parse_registry(_real_zip("static.json")))
+    keys = [(p.location_id, p.evse_uid) for p in parsed.points]
+    assert len(keys) == len(set(keys)) == 125
+    holders = {p.location_id for p in parsed.points if p.evse_uid == "974"}
+    assert holders == {"GR-JLT-S57", "GR-NRG-S434", "GR-WAV-S149"}
+    assert {p.operator for p in parsed.points if p.evse_uid == "974"} == {"JLT", "NRG", "WAV"}
