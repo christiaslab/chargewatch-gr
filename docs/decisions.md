@@ -415,3 +415,11 @@ counts assume the two files share at least one location id; if they share none,
 real fixture of #26 is the check that both agree.
 
 *Reverses if:* the dashboard moves to reading gold.
+
+### 28. Park after the scorecard's first half
+Ruled 2026-12-06: the project parks after `dashboard/measures.py` merged (pull request
+#55). The logger keeps running and nothing else runs unattended. This pauses #17 without
+reversing it: the order of work stands. On return, a gap check of the archive comes
+first, then the scorecard page.
+
+*Ends when:* the owner resumes work.
