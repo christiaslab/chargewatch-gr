@@ -2,8 +2,8 @@
 
 Milestones, not weeks. Only M1 is time-critical, because only M1 is perishable: the
 dynamic feed keeps no history, so every day the logger is not running is data that will
-never exist. Everything after M1 can pause and resume with zero data loss. Solo
-developer at ~5-8 hours/week: the *order* is the plan; the calendar is not.
+never exist. Everything after M1 can pause and resume with zero data loss. The *order*
+is the plan; the calendar is not.
 
 *Order revised 2026-09-21, superseding the original 10-week plan; decisions #13-15 in
 `docs/decisions.md` record why. Status updated 2026-12-03.*
@@ -108,7 +108,7 @@ archive, content, and lead generation.
 | Feed terms of use are unstated | Email `dteo@yme.gov.gr` before any commercial phase |
 | Feed schema will change | M3 contracts fail; the logger keeps writing (decision #15). DuckLake schema evolution earns its place |
 | Claude model availability in `europe-west1` | Check before the report agent, now the first Claude consumer (decision #9) |
-| Solo capacity (~5-8 h/week) stalls progress | Mitigated by shipping publicly at the scorecard, not at launch; and by the pause point (stopping costs nothing after M1) |
+| Progress stalls between work sessions | Mitigated by shipping publicly at the scorecard, not at launch; and by the pause point (stopping costs nothing after M1) |
 
 Closed 2026-12-05, with evidence in `docs/specs/m1-logger.md` section 11:
 

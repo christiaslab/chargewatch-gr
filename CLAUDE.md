@@ -3,7 +3,7 @@
 # ChargeWatch GR
 
 Agentic analytics platform over Greek EV-charging open data. Portfolio project with a
-commercial path. Solo developer, ~5-8 hours/week.
+commercial path.
 
 **The core asset is the time-series archive.** The Μ.Υ.Φ.Α.Η. dynamic feed is a snapshot,
 not a history: whatever is not captured is lost permanently. Nothing may compromise the
