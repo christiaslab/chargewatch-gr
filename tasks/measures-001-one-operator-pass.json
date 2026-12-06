@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "task_id": "measures-001-one-operator-pass",
+  "goal": "Replace the two per-operator paths (stale.py summaries and scorecard.py rows) with one pass, measure(snapshot, now, threshold) -> Measures, in dashboard/measures.py, with a national row computed by the same code. Pure refactor for the page: every figure the stale page and the scorecard show on the real fixture stays the same, and the stale page renders the same.",
+  "owned_paths": [
+    "dashboard/measures.py",
+    "dashboard/scorecard.py",
+    "dashboard/stale.py",
+    "dashboard/view.py",
+    "dashboard/app.py",
+    "dashboard/tests/feeds.py",
+    "dashboard/tests/conftest.py",
+    "dashboard/tests/test_measures.py",
+    "dashboard/tests/test_scorecard.py",
+    "dashboard/tests/test_stale.py",
+    "dashboard/tests/test_view.py",
+    "dashboard/tests/test_app.py",
+    "dashboard/tests/test_snapshot.py",
+    "dashboard/README.md",
+    "tasks/measures-001-one-operator-pass.json"
+  ],
+  "out_of_scope": [
+    "dashboard/snapshot.py: read, never edited",
+    "any page layout or UI copy change; the stale page shows the same text, chart and table",
+    "a scorecard page, st.navigation, the national row or static-only count on a page: increment 2b",
+    "a FeedSource port, LiveFeed adapter, loader, failure kinds or any cache change: increment 2b",
+    "an AC/DC class per charge point; power_type stays per connector",
+    "dashboard/tests/fixtures/: read, never edited",
+    "dashboard/pyproject.toml and dashboard/uv.lock: no new dependency",
+    "any change under src/, tests/ or the root pyproject.toml",
+    "any network call in a test",
+    "every file pinned by a digest in adapters/KIT_NOTICE.md",
+    "any commit, push or merge; the maintainer approves the file list first"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/measures-001-one-operator-pass.json",
+    "uv run --project dashboard pytest dashboard/tests",
+    "uv run --frozen pytest",
+    "uv run --frozen ruff check",
+    "uv run --frozen ruff format --check",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "A report quoting the output of every done_means command, the list of files written (with any rename), the real-fixture figures before and after (stale table, national share, every scorecard row, the national row, unpublished, unmatched and static-only counts) and any rule that could not be kept. Not committed, not pushed.",
+  "note": "Rulings 2026-12-06. measures.py public names: DEFAULT_THRESHOLD, OperatorMeasures (OperatorScore renamed, same fields and properties), Measures, measure. Measures(operators largest first then by name, national, unpublished_locations, unmatched_locations, static_only_locations). national is OperatorMeasures named 'All operators' from the same code over all points: stale_share total stale over total known, median and p90 over all points, distinct stamps across all, duplicates keyed by (operator, uid). Invariants tested: operator charge_points, stale, unknown and connectors sum to national; stale + unknown <= charge_points; shares None on zero denominators. scorecard.py and StaleSummary are deleted; stale.py keeps MIN_CHARTED_POINTS, split_by_size and a by-share order for the chart. Delete test_stale_counts_equal_the_stale_share_page. Builders move to tests/feeds.py, imported as feeds; conftest.py goes if no fixture is left. Tests replace, never layer."
+}

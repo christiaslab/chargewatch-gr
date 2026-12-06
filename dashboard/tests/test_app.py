@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import streamlit as st
-from conftest import dynamic_document, dynamic_zip, static_zip
+from feeds import dynamic_document, dynamic_zip, static_zip
 from streamlit.testing.v1 import AppTest
 
 APP = Path(__file__).resolve().parent.parent / "app.py"

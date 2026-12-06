@@ -11,14 +11,9 @@ import urllib.request
 from datetime import UTC, datetime
 
 import streamlit as st
+from measures import measure
 from snapshot import SnapshotError, StaticFile, read_snapshot, read_static
-from stale import (
-    DEFAULT_THRESHOLD,
-    MIN_CHARTED_POINTS,
-    national_stale_share,
-    split_by_size,
-    stale_share_by_operator,
-)
+from stale import MIN_CHARTED_POINTS, by_stale_share, split_by_size
 from view import DATA_NOTES_URL, REPO_URL, TOKENS, chart_spec, hero, registry_note, table_rows
 
 FEED_URL = (
@@ -96,16 +91,18 @@ except SnapshotError as exc:
     st.error(f"The feed responded, but the snapshot could not be read: {exc}.")
     st.stop()
 
-summaries = stale_share_by_operator(snap.points, fetched_at, DEFAULT_THRESHOLD)
-national = national_stale_share(snap.points, fetched_at, DEFAULT_THRESHOLD)
-charted, small = split_by_size(summaries, MIN_CHARTED_POINTS)
+measures = measure(snap, fetched_at)
+national = measures.national
+charted, small = split_by_size(by_stale_share(measures.operators), MIN_CHARTED_POINTS)
 
-st.markdown(hero(national, len(summaries), fetched_at, tokens), unsafe_allow_html=True)
-st.caption(registry_note(snap.unpublished_locations, snap.unmatched_locations))
+st.markdown(hero(national, len(measures.operators), fetched_at, tokens), unsafe_allow_html=True)
+st.caption(registry_note(measures.unpublished_locations, measures.unmatched_locations))
 
 st.subheader("Stale share by operator")
-if charted and national.share is not None:
-    st.vega_lite_chart(chart_spec(charted, national.share, tokens), theme=None, width="stretch")
+if charted and national.stale_share is not None:
+    st.vega_lite_chart(
+        chart_spec(charted, national.stale_share, tokens), theme=None, width="stretch"
+    )
     st.caption(
         f"Operators with at least {MIN_CHARTED_POINTS} charge points, by OCPI party ID. "
         "The vertical line is the national share."
@@ -121,7 +118,7 @@ else:
 
 st.subheader("All operators")
 st.dataframe(
-    table_rows(summaries),
+    table_rows(measures.operators),
     hide_index=True,
     width="stretch",
     column_config={

@@ -1,7 +1,7 @@
 """The feed-reading rules: publish filter, grain, static join, timestamps and fail-closed checks.
 
 Every data rule of the project has its test here and nowhere else. The synthetic feed pair
-comes from ``conftest.py``; the real-fixture tests at the end read the trimmed capture under
+comes from ``feeds.py``; the real-fixture tests at the end read the trimmed capture under
 ``fixtures/`` (see ``SOURCE.md``). No test touches the network.
 """
 
@@ -14,7 +14,7 @@ import zlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from conftest import (
+from feeds import (
     FIXTURES,
     dynamic_document,
     dynamic_zip,

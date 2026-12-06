@@ -2,12 +2,12 @@
 
 from datetime import UTC, datetime
 
-from stale import StaleSummary
+from feeds import operator_row
 from view import TOKENS, chart_spec, hero, percent, registry_note, table_rows
 
 OPERATORS = [
-    StaleSummary("BLK", charge_points=40, stale=30, unknown=0),
-    StaleSummary("NRG", charge_points=100, stale=50, unknown=0),
+    operator_row("BLK", charge_points=40, stale=30),
+    operator_row("NRG", charge_points=100, stale=50),
 ]
 
 
@@ -39,7 +39,7 @@ def test_chart_text_never_wears_the_bar_colour():
 
 
 def test_hero_states_the_denominator_and_snapshot_time():
-    national = StaleSummary("All operators", charge_points=150, stale=80, unknown=10)
+    national = operator_row("All operators", charge_points=150, stale=80, unknown=10)
     html = hero(national, 2, datetime(2026, 12, 3, 16, 9, tzinfo=UTC), TOKENS["dark"])
 
     assert "57.1%" in html
@@ -49,7 +49,7 @@ def test_hero_states_the_denominator_and_snapshot_time():
 
 
 def test_table_rows_keep_unknown_and_missing_share():
-    rows = table_rows([StaleSummary("XYZ", charge_points=5, stale=0, unknown=5)])
+    rows = table_rows([operator_row("XYZ", charge_points=5, unknown=5)])
     assert rows == [
         {"Operator": "XYZ", "Stale share": None, "Charge points": 5, "Stale": 0, "Unknown": 5}
     ]
@@ -72,6 +72,6 @@ def test_registry_note_uses_the_singular_for_one():
 
 
 def test_table_rows_list_the_largest_networks_first():
-    rows = table_rows([StaleSummary("TOT", 3, 3, 0), *OPERATORS])
+    rows = table_rows([operator_row("TOT", 3, 3), *OPERATORS])
     assert [row["Operator"] for row in rows] == ["NRG", "BLK", "TOT"]
     assert list(rows[0]) == ["Operator", "Stale share", "Charge points", "Stale", "Unknown"]

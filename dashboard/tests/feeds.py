@@ -1,4 +1,4 @@
-"""Shared builders for the dashboard tests.
+"""Shared builders and constants for the dashboard tests, imported as ``feeds``.
 
 Two kinds of input: a small synthetic feed pair built in memory (a zip holding one UTF-8
 with BOM JSON file, as served), and the trimmed real fixture under ``fixtures/``
@@ -10,6 +10,10 @@ import json
 import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from measures import OperatorMeasures
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 9, 19, 12, 0, tzinfo=UTC)  # the synthetic feed's clock
@@ -112,3 +116,26 @@ def real_dynamic_zip(document: dict | None = None) -> bytes:
 
 def real_static_zip(document: dict | None = None) -> bytes:
     return zip_document(document or load_fixture("static.json"), "GR.IDRO.static.data.latest.json")
+
+
+def operator_row(
+    operator: str, charge_points: int, stale: int = 0, unknown: int = 0
+) -> "OperatorMeasures":
+    """A measures row with only the freshness counts set, for tests of ordering and display."""
+    from measures import OperatorMeasures  # not at module level: data-rule tests import feeds
+
+    return OperatorMeasures(
+        operator=operator,
+        charge_points=charge_points,
+        stale=stale,
+        unknown=unknown,
+        median_age_hours=None,
+        p90_age_hours=None,
+        distinct_timestamps=0,
+        connectors=0,
+        tariffed_connectors=0,
+        duplicate_uids=0,
+        conflicting_uids=0,
+        dc_connectors=0,
+        unmatched_connectors=0,
+    )
