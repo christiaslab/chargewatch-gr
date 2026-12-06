@@ -13,7 +13,7 @@ MAX_CLAUDE_MD_BYTES = 2500
 # Frozen records keep their text (AGENTS.md); everything else tracked and owned here is checked.
 FROZEN = ("docs/decisions.md", "docs/specs/", "docs/audits/", "tasks/", "adapters/")
 KIT_COPIES = ("AGENTS.md", "policies/", "contracts/", "docs/KIT_BOOK.md", ".claude/", "scripts/")
-DASHES = re.compile("[–—]")
+DASHES = re.compile(r"[\u2013\u2014]")
 
 
 def _owned_text_files() -> list[str]:
