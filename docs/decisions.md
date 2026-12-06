@@ -390,3 +390,28 @@ the static file it keeps only the fields the code reads.
 
 *Consequence:* the archive itself stays private. Revisit this when the terms question in
 `docs/roadmap.md` gets an answer.
+
+### 27. The dashboard encodes the data rules itself, in one module
+Ruled 2026-12-06. The dashboard reads the live feed, not gold, so it cannot answer through
+the semantic layer of #13. Its publish filter, grain and static join live in one module,
+`dashboard/snapshot.py`, behind two calls: `read_static`, then `read_snapshot`. The split
+follows the two cache lifetimes: the static file changes about daily, the dynamic feed
+every ten minutes.
+
+The grain key is normalised once: location id, `uid` and connector id are stripped, and
+only a string or an integer is an id. A record with an empty or unusable location id or
+`uid` is dropped; a connector without a usable id is kept, with no id and no power type.
+
+The publish filter fails closed: a static file in which no location carries a `publish`
+key is an error, never a file where everything is published.
+
+The dashboard has no quarantine table, so it applies the outer-join rule this way: a
+dynamic location the static file lacks is kept and counted as unmatched, and a static
+location the dynamic feed lacks is counted. Nothing is dropped without a count. Both
+counts assume the two files share at least one location id; if they share none,
+`read_snapshot` raises instead of reporting every location as an orphan.
+
+*Consequence:* from M4 the rules exist twice, here and in the semantic layer. The trimmed
+real fixture of #26 is the check that both agree.
+
+*Reverses if:* the dashboard moves to reading gold.
