@@ -1,6 +1,7 @@
-# Only pyproject.toml, uv.lock and src/ reach the image.
+# Only pyproject.toml, uv.lock, workspace manifests and src/ reach the image.
 *
 !pyproject.toml
 !uv.lock
+!packages/lake/pyproject.toml
 !src/
 **/__pycache__/

@@ -3,7 +3,9 @@ targets the same object."""
 
 from datetime import UTC, datetime
 
-SLOT_MINUTES = 10
+from chargewatch.raw.layout import SLOT_MINUTES, object_name
+
+__all__ = ["SLOT_MINUTES", "object_name", "slot_time"]
 
 
 def slot_time(header: str | None) -> datetime:
@@ -24,8 +26,3 @@ def slot_time(header: str | None) -> datetime:
         parsed = parsed.replace(tzinfo=UTC)
     utc = parsed.astimezone(UTC)
     return utc.replace(minute=utc.minute - utc.minute % SLOT_MINUTES, second=0, microsecond=0)
-
-
-def object_name(feed: str, slot: datetime, prefix: str = "raw") -> str:
-    """`<prefix>/<feed>/dt=YYYY-MM-DD/YYYYMMDDTHHMMZ.json.zip`."""
-    return f"{prefix}/{feed}/dt={slot:%Y-%m-%d}/{slot:%Y%m%dT%H%MZ}.json.zip"

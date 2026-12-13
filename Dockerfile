@@ -11,10 +11,11 @@ WORKDIR /app
 
 # Dependencies first so the layer is cached across source changes.
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+COPY packages/lake/pyproject.toml packages/lake/pyproject.toml
+RUN uv sync --frozen --no-dev --package chargewatch --no-install-project
 
 COPY src ./src
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev --package chargewatch
 
 RUN useradd --create-home --uid 1000 app && chown -R app:app /app
 USER app

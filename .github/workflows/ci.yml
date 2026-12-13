@@ -24,13 +24,13 @@ jobs:
         uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --frozen --all-packages
 
       - name: Lint
-        run: uv run --frozen ruff check
+        run: uv run --frozen --no-sync ruff check
 
       - name: Format check
-        run: uv run --frozen ruff format --check
+        run: uv run --frozen --no-sync ruff format --check
 
       - name: Test
-        run: uv run --frozen pytest
+        run: uv run --frozen --no-sync pytest tests packages/lake/tests
