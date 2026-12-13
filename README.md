@@ -94,25 +94,29 @@ order of work and the M1 definition of done are in [`docs/roadmap.md`](docs/road
 | Path | Contents |
 |---|---|
 | `src/chargewatch/logger/` | The logger service (FastAPI): slot naming, fetch, store |
-| `tests/` | Logger tests; no network or cloud access needed |
-| `scripts/setup-gcp.sh` | One-off GCP setup: bucket, service accounts, alert policy |
-| `scripts/deploy.sh` | Builds and deploys the service and its Scheduler jobs (idempotent) |
+| `src/chargewatch/raw/` | Stdlib-only raw GCS object layout module (shared across logger and lake) |
+| `packages/lake/` | `uv` workspace member for M2 Bronze and DuckLake processing, isolated from the logger image |
+| `infra/dev/` | OpenTofu infrastructure definitions for the separate dev GCP project |
+| `tests/` | Logger, raw layout, IaC guard, security tool and guardrail tests; no network or cloud access needed |
+| `tools/` | Project checks and read-only utilities: commit-message check, PR secret scanner, logger health analyzer |
+| `scripts/setup-gcp.sh` | One-off production GCP setup: bucket, service accounts, alert policy |
+| `scripts/deploy.sh` | Builds and deploys the production service and its Scheduler jobs (idempotent) |
 | `scripts/monitoring/` | The dead-man alert policy |
 | `dashboard/` | Streamlit app with two live pages: stale status and operator data-quality scorecard ([live](https://chargewatch-gr.streamlit.app)) |
 | `docs/` | Decisions, roadmap, backlog (`docs/BACKLOG.md`), data findings, the M1 build spec, the operations record |
 | `GLOSSARY.md` | Domain terms and definitions |
 | `models.yaml` | Pinned model versions for the planned agents |
-| `adapters/`, `policies/`, `contracts/`, `tasks/`, `.claude/` | The development guardrail kit (below) |
+| `adapters/`, `policies/`, `contracts/`, `tasks/`, `.claude/` | The development guardrail kit and custom project skills (below) |
 
 ## Running the tests
 
 Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uv sync
-uv run pytest
-uv run ruff check
-uv run ruff format --check
+uv sync --frozen --all-packages
+uv run --frozen --no-sync pytest tests packages/lake/tests
+uv run --frozen --no-sync ruff check
+uv run --frozen --no-sync ruff format --check
 ```
 
 To run the dashboard test suite:
@@ -126,14 +130,17 @@ The logger tests stub the feed with `httpx.MockTransport` and the bucket with a 
 cover slot flooring and time zones, object naming, metadata, create-if-absent behaviour,
 upstream failures (502) and storage failures (500), and that no payload bytes reach the
 logs. `tests/test_write_path_guard.py` fails if the logger gains any dependency beyond the
-five it needs, or imports a lake or warehouse driver.
+five it needs, imports a lake or warehouse driver, or lets lake code into the logger image.
+`tests/test_infra_guard.py` enforces bucket hardening, least-privilege IAM and no-secrets
+invariants over `infra/dev/` statically in CI.
 
 ## Deployment
 
-`scripts/setup-gcp.sh` lists the manual prerequisites (project, billing, budget alert) and
-then creates everything else idempotently. Once it has run, `scripts/deploy.sh` builds the
-container, deploys the service and creates or updates both Scheduler jobs. Neither script
-holds a secret; the service authenticates as its own service account.
+Production stays on shell scripts (decisions 12 and 17): `scripts/setup-gcp.sh` creates
+the bucket, service accounts and alert policy idempotently, and `scripts/deploy.sh` builds
+the container, deploys the service and updates both Scheduler jobs. Neither script holds a
+secret; the service authenticates as its own service account. The separate dev GCP project
+is defined with OpenTofu under `infra/dev/`.
 
 Each deployed revision, and every known gap or irregular object in the archive, is
 recorded in [`docs/operations.md`](docs/operations.md).
@@ -143,20 +150,25 @@ recorded in [`docs/operations.md`](docs/operations.md).
 The repository carries a guardrail kit, installed from its origin repository and pinned by
 digest:
 
-- **Editor hooks and permissions** (`.claude/settings.json`, `scripts/hooks/`): a session
-  banner, and a pre-tool guard that blocks any edit or shell command carrying a secret-like
-  value and any read or search of a secret-bearing file. Permissions deny direct pushes, `curl` and
-  `rm -rf`, and bypass mode is disabled; branches are published only through
-  `scripts/push_increment.py`, which runs the verification first and never merges.
-- **Secrets and commit guards** (`scripts/commit_guard.py`, `scripts/commit_rules.py`):
-  before a commit, the staged snapshot is checked for secret-like values, private
-  identifiers, unexpected binaries, local instruction files, `.env` files and gitignored
-  paths.
-- **Commit-history check** (`scripts/commit_hygiene.py`): no attribution trailers or
-  generated-by lines anywhere in the history.
-- **CI**: `ci.yml` runs lint, format check and root tests; `dashboard.yml` runs the
-  dashboard test suite; `verify.yml` runs `scripts/verify_kit.py`, which checks all of the
-  above and that the kit files still match the digests in `adapters/KIT_NOTICE.md`.
+- **Editor hooks, permissions and skills** (`.claude/settings.json`, `.claude/skills/`,
+  `scripts/hooks/`): a session banner, a pre-tool guard that blocks any edit or shell
+  command carrying a secret-like value and any read or search of a secret-bearing file,
+  plus custom read-only project skills (`security-audit`, `logger-check`). Permissions deny
+  direct pushes, `curl` and `rm -rf`, and bypass mode is disabled; branches are published
+  only through `scripts/push_increment.py`, which runs the verification first and never merges.
+- **Secrets and commit guards** (`scripts/commit_guard.py`, `scripts/commit_rules.py`,
+  `tools/pr_secret_scan.py`): before a commit, the staged snapshot is checked for
+  secret-like values, private identifiers, unexpected binaries, local instruction files,
+  `.env` files and gitignored paths; committed PR diffs and weekly full-repo scans run the
+  same rules in CI.
+- **Commit-history check** (`scripts/commit_hygiene.py`, `tools/commit_msg.py`): no
+  attribution trailers or generated-by lines anywhere in the history, and conventional
+  commit shape enforced across commits.
+- **CI**: `ci.yml` runs lint, format check and workspace tests; `dashboard.yml` runs the
+  dashboard test suite; `security.yml` runs committed-content secret scans (on PR diffs and
+  weekly on all tracked files) plus the security/IaC guard suite; `verify.yml` runs
+  `scripts/verify_kit.py`, which checks all of the above and that the kit files still match
+  the digests in `adapters/KIT_NOTICE.md`.
 - **Bounded tasks**: work is briefed as task contracts (`contracts/task-contract.yaml`,
   `tasks/`) with an explicit write scope and the commands that prove it done.
 
