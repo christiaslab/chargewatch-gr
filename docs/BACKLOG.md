@@ -26,7 +26,7 @@ Status: seeded 2026-12-05 from `docs/roadmap.md` in increment 5 of the warm-up a
 | Item | Lane | Priority | Status | Record |
 |---|---|---|---|---|
 | Operator data-quality scorecard: the page | Product | P1 | Running | [scorecard-002-page-and-loader.json](../tasks/scorecard-002-page-and-loader.json) |
-| Separate dev cloud project | Infra | P1 | Planned | [decision 17](decisions.md#17-no-park-and-the-orchestration-experiment) |
+| Separate dev cloud project | Infra | P1 | Planned | [infra-001-dev-opentofu.json](../tasks/infra-001-dev-opentofu.json) |
 | M2: bronze lake | Product | P1 | Planned | [roadmap, Order](roadmap.md#order) |
 | M1: ingestion and alerting | Product | P1 | Running | [roadmap, M1](roadmap.md#m1-definition-of-done) |
 | M3: contracts | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |

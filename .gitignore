@@ -35,3 +35,14 @@ handoff*.md
 # Editor session files
 .claude/worktrees/
 .claude/settings.local.json
+
+# OpenTofu / Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+crash.log
+crash.*.log

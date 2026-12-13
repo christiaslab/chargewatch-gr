@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (gitignored) and adjust placeholder names as needed.
+project_id       = "chargewatch-gr-dev"
+region           = "europe-west1"
+raw_bucket_name  = "chargewatch-raw-gr-dev"
+lake_bucket_name = "chargewatch-lake-gr-dev"
+alert_email      = ""
