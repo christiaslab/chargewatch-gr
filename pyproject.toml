@@ -16,9 +16,13 @@ dependencies = [
 requires = ["uv_build>=0.12.3,<0.13.0"]
 build-backend = "uv_build"
 
+[tool.uv.workspace]
+members = ["packages/*"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+src = [".", "src", "packages/lake/src"]
 # PAES kit copies, digest-checked against adapters/KIT_NOTICE.md; they are not reformatted here.
 extend-exclude = ["scripts/*.py", "scripts/hooks/*.py"]
 
@@ -30,6 +34,7 @@ ignore = ["ANN401"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ANN"]
 "dashboard/tests/**" = ["ANN"]
+"packages/*/tests/**" = ["ANN"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

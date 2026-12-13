@@ -1,0 +1,16 @@
+[project]
+name = "chargewatch-lake"
+version = "0.1.0"
+description = "Bronze and silver lake processing over the ChargeWatch raw archive"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "chargewatch",
+]
+
+[tool.uv.sources]
+chargewatch = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"

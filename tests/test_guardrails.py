@@ -72,7 +72,10 @@ FORBIDDEN_PACKAGES = {
 }  # fmt: skip
 
 
-@pytest.mark.parametrize("pyproject", ["pyproject.toml", "dashboard/pyproject.toml"])
+@pytest.mark.parametrize(
+    "pyproject",
+    ["pyproject.toml", "dashboard/pyproject.toml", "packages/lake/pyproject.toml"],
+)
 def test_no_excluded_stack_dependency(pyproject):
     assert not _requirements(ROOT / pyproject) & FORBIDDEN_PACKAGES
 
@@ -117,7 +120,9 @@ def _reads_state(tree: ast.AST) -> bool:
 
 
 @pytest.mark.parametrize(
-    "path", _non_test_code("src/*.py", "dashboard/*.py"), ids=lambda p: str(p.relative_to(ROOT))
+    "path",
+    _non_test_code("src/*.py", "dashboard/*.py", "packages/*/src/*.py"),
+    ids=lambda p: str(p.relative_to(ROOT)),
 )
 def test_no_code_reads_the_state_field(path):
     assert not _reads_state(ast.parse(path.read_text(encoding="utf-8")))
