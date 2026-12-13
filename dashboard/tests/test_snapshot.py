@@ -30,6 +30,7 @@ from feeds import (
 from snapshot import (
     ChargePoint,
     Connector,
+    DisjointFeedsError,
     Snapshot,
     SnapshotError,
     StaticFile,
@@ -361,9 +362,10 @@ def test_static_file_without_unpublished_locations_is_legitimate():
     assert "BLK-L1" in {p.location_id for p in snap.points}
 
 
-def test_static_file_matching_no_dynamic_location_raises_snapshot_error():
+def test_static_file_matching_no_dynamic_location_raises_disjoint_feeds_error():
+    assert issubclass(DisjointFeedsError, SnapshotError)
     other = read_static(static_zip([{"id": "SOMEWHERE-ELSE", "publish": True}]))
-    with pytest.raises(SnapshotError) as exc:
+    with pytest.raises(DisjointFeedsError) as exc:
         read_snapshot(dynamic_zip(), other)
     assert str(exc.value) == "no location of the live feed appears in the registry file"
 
@@ -688,11 +690,12 @@ def test_power_type_is_matched_per_location():
 # The static file is opaque, immutable and cacheable
 
 
-def test_the_public_interface_is_exactly_seven_names():
+def test_the_public_interface_is_exactly_eight_names():
     import snapshot
 
     assert sorted(snapshot.__all__) == sorted(
         [
+            "DisjointFeedsError",
             "SnapshotError",
             "Connector",
             "ChargePoint",

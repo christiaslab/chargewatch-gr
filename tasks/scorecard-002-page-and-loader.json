@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "task_id": "scorecard-002-page-and-loader",
+  "goal": "Add the FeedSource loader seam with two-tier caching and 10-minute failure caching, wire two st.navigation pages (stale status and operator data-quality scorecard), fix Vega-Lite tie-breaking, and replace dashboard page tests with deterministic FixtureFeed tests.",
+  "owned_paths": [
+    "dashboard/snapshot.py",
+    "dashboard/loader.py",
+    "dashboard/view.py",
+    "dashboard/stale_page.py",
+    "dashboard/scorecard_page.py",
+    "dashboard/app.py",
+    "dashboard/tests/feeds.py",
+    "dashboard/tests/test_snapshot.py",
+    "dashboard/tests/test_loader.py",
+    "dashboard/tests/test_view.py",
+    "dashboard/tests/test_app.py",
+    "dashboard/README.md",
+    "tasks/scorecard-002-page-and-loader.json"
+  ],
+  "out_of_scope": [
+    "dashboard/measures.py and dashboard/stale.py: read, never edited",
+    "dashboard/tests/fixtures/: read, never edited",
+    "dashboard/pyproject.toml, dashboard/uv.lock, dashboard/requirements.txt: no new dependency",
+    "any change under src/, tests/, docs/, .github/ or root pyproject.toml",
+    "any network call in a test",
+    "every file pinned by a digest in adapters/KIT_NOTICE.md",
+    "any commit, push or merge; the maintainer approves the file list first"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/scorecard-002-page-and-loader.json",
+    "uv run --project dashboard pytest dashboard/tests",
+    "uv run --frozen pytest",
+    "uv run --frozen ruff check",
+    "uv run --frozen ruff format --check",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "Report quoting every done_means command result, files written, real-fixture figures verified against baseline_2b.json, and any rule that could not be kept. Not committed, not pushed.",
+  "note": "Rulings 2026-12-06 and 2026-12-13. snapshot.py adds DisjointFeedsError(SnapshotError) for disjoint static/dynamic feeds. loader.py defines FeedSource, LiveFeed, FixtureFeed, Loaded(measures, fetched_at), ViewFailure(kind, detail), DownloadError, load, format_failure, require. Five kinds: feed_fetch, static_fetch, static_unreadable, feed_unreadable, files_disjoint (copy names the static file). LiveFeed caches valid StaticFile 24h, caches (Snapshot, fetched_at) 10m keyed on (feed_url, static_digest), caches failures 10m as values, and bounds downloads by max bytes and total deadline. app.py uses st.navigation for stale_page (default) and scorecard_page. Scorecard shows All operators national summary, unpublished/unmatched/static-only counts, sortable operator table with DC share beside each operator, and states staleness is data quality, not uptime. view.py sets Vega-Lite y sort to None and escapes HTML."
+}

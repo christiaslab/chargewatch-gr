@@ -119,9 +119,22 @@ def real_static_zip(document: dict | None = None) -> bytes:
 
 
 def operator_row(
-    operator: str, charge_points: int, stale: int = 0, unknown: int = 0
+    operator: str,
+    charge_points: int,
+    stale: int = 0,
+    unknown: int = 0,
+    *,
+    median_age_hours: float | None = None,
+    p90_age_hours: float | None = None,
+    distinct_timestamps: int = 0,
+    connectors: int = 0,
+    tariffed_connectors: int = 0,
+    duplicate_uids: int = 0,
+    conflicting_uids: int = 0,
+    dc_connectors: int = 0,
+    unmatched_connectors: int = 0,
 ) -> "OperatorMeasures":
-    """A measures row with only the freshness counts set, for tests of ordering and display."""
+    """A measures row with defaults for optional fields, for tests of ordering and display."""
     from measures import OperatorMeasures  # not at module level: data-rule tests import feeds
 
     return OperatorMeasures(
@@ -129,13 +142,13 @@ def operator_row(
         charge_points=charge_points,
         stale=stale,
         unknown=unknown,
-        median_age_hours=None,
-        p90_age_hours=None,
-        distinct_timestamps=0,
-        connectors=0,
-        tariffed_connectors=0,
-        duplicate_uids=0,
-        conflicting_uids=0,
-        dc_connectors=0,
-        unmatched_connectors=0,
+        median_age_hours=median_age_hours,
+        p90_age_hours=p90_age_hours,
+        distinct_timestamps=distinct_timestamps,
+        connectors=connectors,
+        tariffed_connectors=tariffed_connectors,
+        duplicate_uids=duplicate_uids,
+        conflicting_uids=conflicting_uids,
+        dc_connectors=dc_connectors,
+        unmatched_connectors=unmatched_connectors,
     )

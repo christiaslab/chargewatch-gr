@@ -37,6 +37,7 @@ from datetime import UTC, datetime
 __all__ = [
     "Connector",
     "ChargePoint",
+    "DisjointFeedsError",
     "Snapshot",
     "SnapshotError",
     "StaticFile",
@@ -51,6 +52,10 @@ _ConnectorKey = tuple[str, str, str]  # (location_id, evse_uid, connector id), a
 
 class SnapshotError(ValueError):
     """A feed file is not readable, or the two files do not belong together."""
+
+
+class DisjointFeedsError(SnapshotError):
+    """The dynamic feed and the static file share no location id."""
 
 
 @dataclass(frozen=True)
@@ -268,7 +273,7 @@ def read_snapshot(dynamic_zip: bytes, static: StaticFile) -> Snapshot:
                 )
             )
     if not seen_locations & static._listed:
-        raise SnapshotError("no location of the live feed appears in the registry file")
+        raise DisjointFeedsError("no location of the live feed appears in the registry file")
     return Snapshot(
         points=tuple(points),
         unpublished_locations=len(unpublished),
