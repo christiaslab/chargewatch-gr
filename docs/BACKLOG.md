@@ -25,7 +25,7 @@ Status: seeded 2026-12-05 from `docs/roadmap.md` in increment 5 of the warm-up a
 
 | Item | Lane | Priority | Status | Record |
 |---|---|---|---|---|
-| Operator data-quality scorecard: the page | Product | P1 | Planned | [decision 28](decisions.md#28-park-after-the-scorecards-first-half) |
+| Operator data-quality scorecard: the page | Product | P1 | Running | [scorecard-002-page-and-loader.json](../tasks/scorecard-002-page-and-loader.json) |
 | Separate dev cloud project | Infra | P1 | Planned | [decision 17](decisions.md#17-no-park-and-the-orchestration-experiment) |
 | M2: bronze lake | Product | P1 | Planned | [roadmap, Order](roadmap.md#order) |
 | M1: ingestion and alerting | Product | P1 | Running | [roadmap, M1](roadmap.md#m1-definition-of-done) |
@@ -40,16 +40,12 @@ Status: seeded 2026-12-05 from `docs/roadmap.md` in increment 5 of the warm-up a
 | Launch | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |
 | Exposure findings: with the owner, outside the repository | Owner | P2 | Open | [scan, Exposure](audits/readiness-scan-2026-12.md#1-exposure) |
 | G1: no mechanical secret scan of committed content | Guard | P2 | Open | [scan, Guards](audits/readiness-scan-2026-12.md#2-guards-and-verification) |
-| G2: commit message hook is inactive | Guard | P3 | Open | [scan, Guards](audits/readiness-scan-2026-12.md#2-guards-and-verification) |
-| G4: CI run steps lack `--frozen` | Guard | P3 | Open | [scan, Guards](audits/readiness-scan-2026-12.md#2-guards-and-verification) |
 | G5: confirm the required checks on `main` | Owner | P3 | Open | [scan, Guards](audits/readiness-scan-2026-12.md#2-guards-and-verification) |
 | R4: kit copies link to origin-only files | Docs | P2 | Open | [scan, Records](audits/readiness-scan-2026-12.md#3-record-consistency) |
 | R6: state whether M1 is closed | Owner | P3 | Open | [scan, Records](audits/readiness-scan-2026-12.md#3-record-consistency) |
 | R7: no record covers the dashboard host | Owner | P3 | Open | [scan, Records](audits/readiness-scan-2026-12.md#3-record-consistency) |
 | R8: rule when the data-rule test convention binds | Owner | P3 | Open | [scan, Records](audits/readiness-scan-2026-12.md#3-record-consistency) |
-| R9: setup script calls a verified label unverified | Docs | P3 | Open | [scan, Records](audits/readiness-scan-2026-12.md#3-record-consistency) |
-| W3, W5: dashes in frozen records or outside the brief's owned paths, and a tool name in a `.gitignore` comment | Docs | P3 | Open | [scan, Wording](audits/readiness-scan-2026-12.md#4-public-wording) |
+| W3: dashes in frozen records or outside owned paths | Docs | P3 | Open | [scan, Wording](audits/readiness-scan-2026-12.md#4-public-wording) |
 | Kit: `policies/conform-review.md` section 8 links the absent `code-review-rules.md` (part of R4) | Guard | P3 | Open | [decision 25](decisions.md#25-arc-execution-one-control-room-subagents-in-worktrees) |
-| Roadmap: add the dev cloud project row and update the pause point text | Docs | P3 | Open | [decision 17](decisions.md#17-no-park-and-the-orchestration-experiment) |
 | When the separate hardware arrives, and its isolation mode | Owner | P2 | Open | [decision 20](decisions.md#20-isolation-acknowledged-unguarded-for-now) |
 | Whether an unattended run may act on the dev cloud project | Owner | P2 | Open | [decision 23](decisions.md#23-infra-boundary) |

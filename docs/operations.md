@@ -30,6 +30,10 @@ Gap scan of `gs://chargewatch-raw-gr/raw/` on 2026-12-04, from the first slot to
 (2026-09-23 → 2026-12-04). No object is smaller than half or larger than one and a half
 times the median size.
 
+Follow-up gap scan on 2026-12-13 (2026-12-05 00:00 → 2026-12-13 16:00 UTC): 1,249 of 1,249
+dynamic objects and 9 of 9 static objects (2026-12-05 → 2026-12-13) present; 0 missing
+slots and 0 size outliers (dynamic range 728,326 to 853,092 bytes, median 850,387 bytes).
+
 | Feed | Missing slots (UTC) | Count | Cause |
 |---|---|---|---|
 | dynamic | 2026-11-23 20:30 → 22:00 | 10 | Upstream outage |

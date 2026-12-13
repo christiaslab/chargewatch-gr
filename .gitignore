@@ -6,7 +6,7 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 
-# Secrets — never commit real values
+# Secrets: never commit real values
 .env
 .env.*
 !.env.example
@@ -14,7 +14,7 @@ __pycache__/
 *credentials*.json
 service-account*.json
 
-# Data — raw lives in GCS, never in git
+# Data: raw lives in GCS, never in git
 data/
 *.parquet
 *.duckdb
@@ -25,13 +25,13 @@ data/
 .idea/
 lifecycle.json
 
-# Personal — never published
+# Personal: never published
 LEARNINGS.md
 CLAUDE.local.md
 private/
 HANDOFF*.md
 handoff*.md
 
-# Claude Code
+# Editor session files
 .claude/worktrees/
 .claude/settings.local.json
