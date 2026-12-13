@@ -3,8 +3,9 @@ the table rows. No Streamlit calls, so they are tested directly."""
 
 from __future__ import annotations
 
+import html
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import UTC, datetime
 
 from measures import OperatorMeasures
 
@@ -36,19 +37,34 @@ def percent(share: float | None, digits: int = 1) -> str:
     return "n/a" if share is None else f"{share:.{digits}%}"
 
 
+def hours(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.1f} h"
+
+
+def ratio(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.2f}"
+
+
+def _utc(dt: datetime) -> datetime:
+    return dt.astimezone(UTC) if dt.tzinfo is not None else dt
+
+
 def hero(
     national: OperatorMeasures, operators: int, fetched_at: datetime, t: dict[str, str]
 ) -> str:
     """The one number the page leads with, and the line that says what it is a share of."""
+    share = html.escape(percent(national.stale_share))
+    stamp = _utc(fetched_at)
+    operator_word = "operator" if operators == 1 else "operators"
     return f"""
 <div style="margin:0.25rem 0 1.25rem 0">
   <div style="font-size:0.95rem;color:{t["ink_2"]}">National stale share</div>
   <div style="font-size:3.5rem;font-weight:600;line-height:1.1;color:{t["ink"]}">
-    {percent(national.stale_share)}</div>
+    {share}</div>
   <div style="font-size:0.95rem;color:{t["ink_2"]};margin-top:0.35rem">
     of {national.known:,} charge points with a readable timestamp report a status older
-    than 24 hours &middot; {national.charge_points:,} charge points, {operators} operators
-    &middot; snapshot {fetched_at:%Y-%m-%d %H:%M} UTC</div>
+    than 24 hours &middot; {national.charge_points:,} charge points, {operators} {operator_word}
+    &middot; snapshot {stamp:%Y-%m-%d %H:%M} UTC</div>
 </div>
 """
 
@@ -66,6 +82,69 @@ def registry_note(unpublished: int, unmatched: int) -> str:
     return f"{excluded} excluded; {missing}"
 
 
+def scorecard_registry_note(unpublished: int, unmatched: int, static_only: int) -> str:
+    """The caption that reports all three location-join counts for the scorecard."""
+    excluded = (
+        f"{unpublished:,} unpublished {'location' if unpublished == 1 else 'locations'} excluded"
+    )
+    if unmatched == 1:
+        missing = "1 location in the live feed is missing from the static file and is kept"
+    else:
+        missing = (
+            f"{unmatched:,} locations in the live feed are missing from the static file "
+            "and are kept"
+        )
+    if static_only == 1:
+        only_static = "1 location appears only in the static file."
+    else:
+        only_static = f"{static_only:,} locations appear only in the static file."
+    return f"{excluded}; {missing}; {only_static}"
+
+
+def scorecard_national_summary(
+    national: OperatorMeasures,
+    operators: int,
+    fetched_at: datetime,
+    t: dict[str, str],
+) -> str:
+    """National summary strip for the scorecard page, using ink and grid tokens only."""
+    heading = html.escape(national.operator)
+    counts = html.escape(
+        f"{national.charge_points:,} charge points, {operators} "
+        f"{'operator' if operators == 1 else 'operators'}"
+    )
+    stamp = html.escape(f"snapshot {_utc(fetched_at):%Y-%m-%d %H:%M} UTC")
+    items = [
+        ("Stale share (>24h)", percent(national.stale_share)),
+        ("Median age", hours(national.median_age_hours)),
+        ("p90 age", hours(national.p90_age_hours)),
+        ("Stamps / EVSE", ratio(national.timestamps_per_evse)),
+        ("Tariff coverage", percent(national.tariff_coverage)),
+        (
+            "Duplicate UIDs",
+            f"{national.duplicate_uids:,} ({national.conflicting_uids:,} conflicting)",
+        ),
+        ("DC share (context)", percent(national.dc_share)),
+    ]
+    cells = "".join(
+        f'<div style="border-top:1px solid {t["grid"]};padding:0.5rem 0">'
+        f'<div style="font-size:0.8rem;color:{t["ink_2"]}">{html.escape(label)}</div>'
+        f'<div style="font-size:1.25rem;font-weight:600;color:{t["ink"]};margin-top:0.15rem">'
+        f"{html.escape(value)}</div>"
+        "</div>"
+        for label, value in items
+    )
+    return (
+        '<div style="margin:0.25rem 0 1rem 0">'
+        f'<div style="font-size:1.15rem;font-weight:600;color:{t["ink"]}">{heading}</div>'
+        f'<div style="font-size:0.9rem;color:{t["ink_2"]};margin:0.15rem 0 0.75rem 0">'
+        f"{counts} &middot; {stamp}</div>"
+        '<div style="display:grid;'
+        'grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:0.5rem 1rem">'
+        f"{cells}</div></div>"
+    )
+
+
 def chart_spec(charted: list[OperatorMeasures], national: float, t: dict[str, str]) -> dict:
     """Ranked horizontal bars, one hue, value at the tip, a rule at the national share."""
     rows = [
@@ -79,7 +158,7 @@ def chart_spec(charted: list[OperatorMeasures], national: float, t: dict[str, st
         }
         for s in charted
     ]
-    y = {"field": "operator", "type": "nominal", "sort": "-x", "title": None}
+    y = {"field": "operator", "type": "nominal", "sort": None, "title": None}
     x = {
         "field": "share",
         "type": "quantitative",
@@ -172,6 +251,32 @@ def table_rows(summaries: Iterable[OperatorMeasures]) -> list[dict]:
             "Charge points": s.charge_points,
             "Stale": s.stale,
             "Unknown": s.unknown,
+        }
+        for s in ordered
+    ]
+
+
+def scorecard_table_rows(summaries: Iterable[OperatorMeasures]) -> list[dict]:
+    """All data-quality measures per operator, largest network first, with DC share as context."""
+    ordered = sorted(summaries, key=lambda s: (-s.charge_points, s.operator))
+    return [
+        {
+            "Operator": s.operator,
+            "Charge points": s.charge_points,
+            "DC share": None if s.dc_share is None else round(s.dc_share * 100, 1),
+            "Stale share": None if s.stale_share is None else round(s.stale_share * 100, 1),
+            "Median age (h)": None if s.median_age_hours is None else round(s.median_age_hours, 1),
+            "p90 age (h)": None if s.p90_age_hours is None else round(s.p90_age_hours, 1),
+            "Stamps / EVSE": (
+                None if s.timestamps_per_evse is None else round(s.timestamps_per_evse, 2)
+            ),
+            "Tariff coverage": (
+                None if s.tariff_coverage is None else round(s.tariff_coverage * 100, 1)
+            ),
+            "Duplicate UIDs": s.duplicate_uids,
+            "Conflicting UIDs": s.conflicting_uids,
+            "Unknown": s.unknown,
+            "Unmatched connectors": s.unmatched_connectors,
         }
         for s in ordered
     ]
