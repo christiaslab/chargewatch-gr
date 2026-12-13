@@ -18,8 +18,9 @@ national network reports a status more than a day old**, and some operators stam
 record with the same timestamp. Measured findings are in
 [`docs/data-notes.md`](docs/data-notes.md).
 
-**Live view:** [chargewatch-gr.streamlit.app](https://chargewatch-gr.streamlit.app) recomputes that share per
-operator from the current snapshot (source in [`dashboard/`](dashboard/)).
+**Live view:** [chargewatch-gr.streamlit.app](https://chargewatch-gr.streamlit.app) hosts two pages
+computed from the current snapshot: the stale-status view and the operator data-quality scorecard
+(source in [`dashboard/`](dashboard/)).
 
 ## What runs today
 
@@ -78,6 +79,7 @@ flowchart TD
 | Ingestion | Cloud Run service + Cloud Scheduler | **Running** |
 | Raw storage | Cloud Storage, immutable `.json.zip` | **Running** |
 | Ingestion monitoring | Cloud Monitoring absence alert | **Running** |
+| Live dashboard | Streamlit Community Cloud: stale status + operator scorecard | **Running** |
 | Lake | DuckLake (catalog in Neon Postgres, Parquet in GCS), DuckDB | Planned (M2) |
 | Contracts | Pydantic schemas, validated downstream of raw | Planned (M3) |
 | Transform | Polars (snapshot diff) + SQLMesh (models) | Planned |
@@ -96,8 +98,9 @@ order of work and the M1 definition of done are in [`docs/roadmap.md`](docs/road
 | `scripts/setup-gcp.sh` | One-off GCP setup: bucket, service accounts, alert policy |
 | `scripts/deploy.sh` | Builds and deploys the service and its Scheduler jobs (idempotent) |
 | `scripts/monitoring/` | The dead-man alert policy |
-| `dashboard/` | Streamlit view of stale status per operator, from the live feed ([live](https://chargewatch-gr.streamlit.app)) |
-| `docs/` | Decisions, roadmap, data findings, the M1 build spec, the operations record |
+| `dashboard/` | Streamlit app with two live pages: stale status and operator data-quality scorecard ([live](https://chargewatch-gr.streamlit.app)) |
+| `docs/` | Decisions, roadmap, backlog (`docs/BACKLOG.md`), data findings, the M1 build spec, the operations record |
+| `GLOSSARY.md` | Domain terms and definitions |
 | `models.yaml` | Pinned model versions for the planned agents |
 | `adapters/`, `policies/`, `contracts/`, `tasks/`, `.claude/` | The development guardrail kit (below) |
 
@@ -110,6 +113,13 @@ uv sync
 uv run pytest
 uv run ruff check
 uv run ruff format --check
+```
+
+To run the dashboard test suite:
+
+```sh
+uv sync --frozen --project dashboard
+uv run --frozen --project dashboard pytest dashboard/tests
 ```
 
 The logger tests stub the feed with `httpx.MockTransport` and the bucket with a fake, and
@@ -144,9 +154,9 @@ digest:
   paths.
 - **Commit-history check** (`scripts/commit_hygiene.py`): no attribution trailers or
   generated-by lines anywhere in the history.
-- **CI**: `ci.yml` runs lint, format check and tests; `verify.yml` runs
-  `scripts/verify_kit.py`, which checks all of the above and that the kit files still match
-  the digests in `adapters/KIT_NOTICE.md`.
+- **CI**: `ci.yml` runs lint, format check and root tests; `dashboard.yml` runs the
+  dashboard test suite; `verify.yml` runs `scripts/verify_kit.py`, which checks all of the
+  above and that the kit files still match the digests in `adapters/KIT_NOTICE.md`.
 - **Bounded tasks**: work is briefed as task contracts (`contracts/task-contract.yaml`,
   `tasks/`) with an explicit write scope and the commands that prove it done.
 

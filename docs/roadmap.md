@@ -6,14 +6,15 @@ never exist. Everything after M1 can pause and resume with zero data loss. The *
 is the plan; the calendar is not.
 
 *Order revised 2026-09-21, superseding the original 10-week plan; decisions #13-15 in
-`docs/decisions.md` record why. Status updated 2026-12-03.*
+`docs/decisions.md` record why. Status updated 2026-12-13.*
 
 ## Order
 
 | # | Milestone | Deliverable | Status |
 |---|---|---|---|
 | **M1** | **Ingestion + alerting** | Cloud Run + Scheduler every 10 min, raw → GCS, dead-man's switch. The only time-critical item. Definition of done below. | **Running** |
-| unnumbered | Operator data-quality scorecard | First public artifact. Computable from a *single* snapshot, no history needed. | Planned |
+| unnumbered | Operator data-quality scorecard | First public artifact, live on Streamlit Community Cloud beside the stale-status view. Computable from a *single* snapshot, no history needed. | **Running** |
+| unnumbered | Separate dev cloud project | Dedicated GCP dev project provisioned with OpenTofu before M2 (decisions 17 and 12). | Planned |
 | M2 | Bronze / DuckLake | Daily Parquet batching from raw into DuckLake. | Planned |
 | M3 | Contracts | Pydantic schemas for both feeds. Validation runs here, downstream of raw: a schema change breaks M3, never M1. | Planned |
 | unnumbered | Transitions (SCD-2) + gold marts | Polars diff → transitions; SQLMesh silver → gold: uptime by EVSE / operator / region, AC-DC normalised. The technical highlight. | Planned |
@@ -31,14 +32,16 @@ is the plan; the calendar is not.
   (decision #14). Revisit once there are enough months of transitions to contain
   anomalies worth investigating. The `anomaly_investigator` role in `models.yaml` stays
   pinned but unused until then.
-- **OpenTofu**: decision #12; trigger is a second environment.
+- **OpenTofu for production**: decisions #12 and #17; the dev cloud project uses
+  OpenTofu from the start, while production stays on shell scripts until a later change.
 
 ## Pause point
 
 **After M1, everything is resumable with zero data loss.** The archive grows unattended;
 every later milestone reads from `raw/` and is recomputable from it (decision #5). The
 project can stop for a week or a quarter and pick up where it left off. The only thing
-that must never stop is the logger.
+that must never stop is the logger. Decision #17 superseded the automatic pause after M1,
+and decision #28 recorded a temporary park from 2026-12-06 to 2026-12-13.
 
 ## M1: definition of done
 

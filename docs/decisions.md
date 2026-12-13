@@ -423,3 +423,5 @@ reversing it: the order of work stands. On return, a gap check of the archive co
 first, then the scorecard page.
 
 *Ends when:* the owner resumes work.
+
+*Ended 2026-12-13:* work resumed; increment 2b merged as PR #58, putting both dashboard pages live.

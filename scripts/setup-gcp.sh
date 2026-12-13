@@ -172,8 +172,8 @@ echo "==> alert policy: dead-man's switch"
 # A metric-absence condition never fires for a series that has never reported at all —
 # the policy is inert until the first successful write lands after deploy.sh runs. Do
 # not test it (e.g. by pausing the Scheduler job) before that first write has happened.
-# The `method="WriteObject"` label below is unverified until then too: confirm it in
-# Metrics Explorer against real traffic (see dead-man.json's own documentation.content).
+# The `method="WriteObject"` label in dead-man.json was verified against real traffic
+# during the 2026-11-23 outage (see docs/specs/m1-logger.md section 11).
 POLICY_DISPLAY_NAME="chargewatch-raw-ingestion-silence"
 POLICY_FILE="$(dirname "${BASH_SOURCE[0]}")/monitoring/dead-man.json"
 POLICY_TMP="$(mktemp)"

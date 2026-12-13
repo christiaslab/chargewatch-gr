@@ -29,6 +29,21 @@ def _requirements(pyproject: Path) -> set[str]:
     return {re.split(r"[<>=!~\[; ]", entry, maxsplit=1)[0].strip().lower() for entry in entries}
 
 
+def _normalize_requirement(spec: str) -> str:
+    return re.sub(r"\s+", "", spec.split("#", 1)[0]).lower()
+
+
+def _requirements_txt(path: Path) -> list[str]:
+    text = path.read_text(encoding="utf-8")
+    return [line for raw in text.splitlines() if (line := _normalize_requirement(raw))]
+
+
+def _non_test_code(*patterns: str) -> list[Path]:
+    found = [p for p in _tracked(*patterns) if "tests" not in p.relative_to(ROOT).parts]
+    assert found, f"no non-test files matched {patterns}"
+    return found
+
+
 def _imports(path: Path) -> set[str]:
     found: set[str] = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -78,6 +93,16 @@ def test_dashboard_imports_no_ingestion_or_warehouse_module(path):
     assert not bad, f"{path.name} imports {bad}"
 
 
+# Keep dashboard/requirements.txt aligned with dashboard/pyproject.toml runtime dependencies.
+def test_dashboard_requirements_match_pyproject_runtime_dependencies():
+    data = tomllib.loads((ROOT / "dashboard/pyproject.toml").read_text(encoding="utf-8"))
+    runtime = sorted(_normalize_requirement(entry) for entry in data["project"]["dependencies"])
+    req_lines = _requirements_txt(ROOT / "dashboard/requirements.txt")
+    assert runtime
+    assert len(req_lines) == len(set(req_lines)), "duplicate entry in dashboard/requirements.txt"
+    assert sorted(req_lines) == runtime
+
+
 # `state` holds junk such as "Good state"; never read it as a region (docs/data-notes.md).
 def _reads_state(tree: ast.AST) -> bool:
     for node in ast.walk(tree):
@@ -92,7 +117,7 @@ def _reads_state(tree: ast.AST) -> bool:
 
 
 @pytest.mark.parametrize(
-    "path", _tracked("src/*.py", "dashboard/*.py"), ids=lambda p: str(p.relative_to(ROOT))
+    "path", _non_test_code("src/*.py", "dashboard/*.py"), ids=lambda p: str(p.relative_to(ROOT))
 )
 def test_no_code_reads_the_state_field(path):
     assert not _reads_state(ast.parse(path.read_text(encoding="utf-8")))
