@@ -39,7 +39,6 @@ Status: seeded 2026-12-05 from `docs/roadmap.md` in increment 5 of the warm-up a
 | M7: agent tracing and cost | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |
 | Launch | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |
 | Exposure findings: with the owner, outside the repository | Owner | P2 | Open | [scan, Exposure](audits/readiness-scan-2026-12.md#1-exposure) |
-| G1: no mechanical secret scan of committed content | Guard | P2 | Open | [scan, Guards](audits/readiness-scan-2026-12.md#2-guards-and-verification) |
 | G5: confirm the required checks on `main` | Owner | P3 | Open | [scan, Guards](audits/readiness-scan-2026-12.md#2-guards-and-verification) |
 | R4: kit copies link to origin-only files | Docs | P2 | Open | [scan, Records](audits/readiness-scan-2026-12.md#3-record-consistency) |
 | R6: state whether M1 is closed | Owner | P3 | Open | [scan, Records](audits/readiness-scan-2026-12.md#3-record-consistency) |

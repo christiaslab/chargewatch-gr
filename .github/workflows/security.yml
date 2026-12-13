@@ -1,0 +1,45 @@
+name: Security
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Scan pull request diff for secrets
+        if: github.event_name == 'pull_request'
+        run: python3 tools/pr_secret_scan.py --range "origin/main...HEAD"
+
+      - name: Scan full repository for secrets
+        if: github.event_name != 'pull_request'
+        run: python3 tools/pr_secret_scan.py --all
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+
+      - name: Install dependencies
+        run: uv sync --frozen --all-packages
+
+      - name: Security and invariant guard suite
+        run: >-
+          uv run --frozen --no-sync pytest
+          tests/test_infra_guard.py
+          tests/test_write_path_guard.py
+          tests/test_guardrails.py
+          tests/test_pr_secret_scan.py
+          tests/test_logger_health.py

@@ -26,6 +26,8 @@
       "Bash(python3 scripts/commit_rules.py:*)",
       "Bash(python3 scripts/task_contract.py:*)",
       "Bash(python3 scripts/push_increment.py:*)",
+      "Bash(python3 tools/pr_secret_scan.py:*)",
+      "Bash(python3 tools/logger_health.py:*)",
       "Bash(python3 -m unittest:*)"
     ],
     "deny": [
