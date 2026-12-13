@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "task_id": "infra-001-dev-opentofu",
+  "goal": "Add the OpenTofu scaffold for the separate dev GCP project under infra/dev/ with GCS remote state, isolated raw and lake buckets, least-privilege service accounts, Secret Manager placeholder, optional dead-man alert, gitignore rules for state/tfvars, and static IaC security guard tests.",
+  "owned_paths": [
+    "infra/dev/versions.tf",
+    "infra/dev/variables.tf",
+    "infra/dev/main.tf",
+    "infra/dev/outputs.tf",
+    "infra/dev/terraform.tfvars.example",
+    "infra/dev/README.md",
+    ".gitignore",
+    "tests/test_infra_guard.py",
+    "docs/BACKLOG.md",
+    "tasks/infra-001-dev-opentofu.json"
+  ],
+  "out_of_scope": [
+    "scripts/setup-gcp.sh and scripts/deploy.sh: production stays on shell scripts (decision 17)",
+    "running tofu apply or touching any cloud project (decision 23: owner runs provisioning)",
+    "hardcoding any real project id, email, credential or secret value",
+    "src/, packages/, dashboard/ and .github/",
+    "every file pinned by a digest in adapters/KIT_NOTICE.md",
+    "any commit, push or merge; the maintainer approves before merge"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/infra-001-dev-opentofu.json",
+    "uv run --frozen pytest",
+    "uv run --frozen --all-packages pytest tests packages/lake/tests",
+    "uv run --frozen ruff check",
+    "uv run --frozen ruff format --check",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "Report quoting every done_means command result, files written, and terraform fmt check result on infra/dev. Not committed, not pushed.",
+  "note": "Decisions 12, 15, 17 and 23. infra/dev uses OpenTofu (>=1.8, <2.0) with google provider (~>6.0) and partial backend gcs. Separate raw and lake buckets (both uniform_bucket_level_access=true, public_access_prevention=enforced, force_destroy=false) so lake writes never mask the bucket-wide dead-man watcher or weaken raw immutability. Least-privilege SAs: chargewatch-run (objectCreator on raw only), chargewatch-scheduler (zero project/bucket roles), chargewatch-lake (objectViewer on raw, objectAdmin on lake, secretAccessor on the neon catalog secret). Secret Manager creates the secret container only, never a secret version. Dead-man alert is created when alert_email is non-empty. tests/test_infra_guard.py enforces these invariants statically."
+}
