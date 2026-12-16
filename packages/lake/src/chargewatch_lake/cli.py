@@ -77,6 +77,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
     settings = LakeSettings()
+    settings.ensure_distinct_gcs_buckets()
     catalog_target = settings.resolve_catalog_target()
 
     con = connect_ducklake(catalog_target, settings.lake_data_path)

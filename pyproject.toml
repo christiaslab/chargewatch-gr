@@ -37,7 +37,7 @@ ignore = ["ANN401"]
 "packages/*/tests/**" = ["ANN"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "packages/lake/tests"]
 
 [dependency-groups]
 dev = [

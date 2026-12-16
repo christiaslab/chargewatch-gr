@@ -12,10 +12,11 @@ is the plan; the calendar is not.
 
 | # | Milestone | Deliverable | Status |
 |---|---|---|---|
-| **M1** | **Ingestion + alerting** | Cloud Run + Scheduler every 10 min, raw → GCS, dead-man's switch. The only time-critical item. Definition of done below. | **Running** |
+| **M1** | **Ingestion + alerting** | Cloud Run + Scheduler every 10 min, raw → GCS, dead-man's switch. The only time-critical item. Definition of done below (9/9 verified). | **Closed (running)** |
 | unnumbered | Operator data-quality scorecard | First public artifact, live on Streamlit Community Cloud beside the stale-status view. Computable from a *single* snapshot, no history needed. | **Running** |
 | unnumbered | Separate dev cloud project | Dedicated GCP dev project provisioned with OpenTofu (`infra/dev/`) and Neon dev catalog before M2 (decisions 17 and 12). | **Running** |
-| M2 | Bronze / DuckLake | Daily structured Parquet batching from raw into DuckLake (`docs/specs/m2-bronze-lake.md`, decision #29). | Planned |
+| **M2** | **Bronze / DuckLake (local CLI)** | Daily structured Parquet batching from raw into DuckLake (`docs/specs/m2-bronze-lake.md`, decision #29). Verified on 2 full UTC days in dev. | **Verified in dev** |
+| M2 follow-up | Bronze Cloud Run Job | Separate `Dockerfile.lake`, split `raw/layout` package, and scheduled Cloud Run Job in `infra/dev/`. | Planned |
 | M3 | Contracts | Pydantic schemas for both feeds. Validation runs here, downstream of raw: a schema change breaks M3, never M1. | Planned |
 | unnumbered | Transitions (SCD-2) + gold marts | Polars diff → transitions; SQLMesh silver → gold: uptime by EVSE / operator / region, AC-DC normalised. The technical highlight. | Planned |
 | unnumbered | Manual report | First report, written by hand and published. | Planned |
@@ -52,8 +53,8 @@ M1 is done when the logger **runs unattended**, not when it runs once.
 - **Dead-man's switch.** Cloud Monitoring alert: no successful object write anywhere in
   the raw bucket for ~30 minutes → email. It watches the whole bucket, not only the
   `raw/` prefix: the GCS request metric has no object-name label. The failure mode of a logger is silence, not an error, so the
-  alert fires on *absence*. Verify it once by pausing the Scheduler job and waiting for
-  the email.
+  alert fires on *absence*. Both firing and recovery were verified by the real 2026-11-23
+  upstream outage (`docs/operations.md`); never pause production Scheduler jobs to re-test it.
 - **GCS is the only dependency in the write path.** No Neon, no DuckLake, no validation
   before the write. The logger fetches bytes and stores bytes. Schema changes break
   downstream (M3 contracts), never ingestion.
@@ -83,26 +84,6 @@ that before building M4-M6 than after.
 **The semantic layer comes before the agent.** The NL→SQL agent targets metric
 definitions, not raw tables, and the golden set is written against those metrics.
 Building the agent first would mean rewriting the evals later (decision #13).
-
-## Business thesis in one paragraph
-
-The asset is the archive, not the code: the dynamic feed is a snapshot, so history only
-exists if someone captures it, and the gap widens daily at zero cost. Greece alone is too
-small a market (301,297 alternative-fuel vehicles, 3.97% of the fleet), but the feed
-exists because **AFIR obliges every EU member state** to publish the same OCPI data to a
-National Access Point, across 1,157,551 public charge points EU-wide. Greece is the
-beachhead, not the market.
-
-Monetisation ladder, honestly ranked:
-
-| Phase | When | What | Realism |
-|---|---|---|---|
-| 1 | Month 3 | Free weekly report → audience, credibility, SEO | **Will happen** |
-| 2 | Month 6+ | Consulting: siting / TCO studies for fleets | **Plausible** |
-| 3 | Month 12+ | Paid API over the archive: the MCP server (M6) is its first shape | Needs 12 months of history first |
-
-Phase 1 is the engine: the same weekly report is simultaneously the public proof of the
-archive, content, and lead generation.
 
 ## Open risks
 

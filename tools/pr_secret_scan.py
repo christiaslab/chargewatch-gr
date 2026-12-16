@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +26,11 @@ from typing import Any
 
 TOOL_ROOT = Path(__file__).resolve().parent.parent
 GIT_TIMEOUT_SECONDS = 30
+# Detect database connection URIs carrying literal user:password credentials
+# (such as Neon/Postgres catalog URLs) while ignoring redacted `***@` forms.
+_DB_CREDENTIAL_URI_RE = re.compile(
+    r"(?i)\b(?:ducklake:)?postgres(?:ql)?://(?!\*\*\*@)[^/\s:@'\"]+:[^/\s@'\"]+@[^/\s'\"]+"
+)
 
 
 def _load_script_module(name: str) -> Any:
@@ -112,7 +118,12 @@ def scan_paths(root: Path, relative_paths: list[str]) -> dict[str, Any]:
 
     seen: set[tuple[str, str]] = set()
     findings: list[dict[str, str]] = []
-    for item in [*rules_report["findings"], *pilot_report["findings"]]:
+    project_findings: list[dict[str, str]] = []
+    for rel, raw in entries.items():
+        text = raw.decode("utf-8", errors="ignore")
+        if _DB_CREDENTIAL_URI_RE.search(text):
+            project_findings.append({"path": rel, "rule": "credential-bearing-db-uri"})
+    for item in [*rules_report["findings"], *pilot_report["findings"], *project_findings]:
         pair = (str(item["path"]), str(item["rule"]))
         if pair not in seen:
             seen.add(pair)

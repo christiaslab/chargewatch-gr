@@ -334,69 +334,80 @@ def load_day(
             dropped_invalid_key_count=0,
             duration_ms=int((time.monotonic() - started) * 1000),
         )
-
-    _create_temp_stage(con, target_ref, manifest_ref)
-    manifest_entries: list[dict[str, Any]] = []
-    total_rows = 0
-    total_duplicates = 0
-    total_dropped = 0
-    ingested_at = datetime.now(UTC)
-
-    for raw_obj in discovered:
-        payload = raw_store.read_bytes(raw_obj.name)
-        if feed == "dynamic":
-            extracted_dyn = extract_dynamic(raw_obj, payload)
-            arrow_batch = _dynamic_rows_to_arrow(extracted_dyn.rows)
-            row_count = len(extracted_dyn.rows)
-            dup_count = extracted_dyn.duplicate_evse_count
-            dropped_count = extracted_dyn.dropped_invalid_key_count
-        else:
-            extracted_sta = extract_static(raw_obj, payload)
-            arrow_batch = _static_rows_to_arrow(extracted_sta.rows)
-            row_count = len(extracted_sta.rows)
-            dup_count = extracted_sta.duplicate_evse_count
-            dropped_count = extracted_sta.dropped_invalid_key_count
-
-        if row_count > 0:
-            con.register("_incoming_batch", arrow_batch)
-            try:
-                con.execute("INSERT INTO _stage_rows SELECT * FROM _incoming_batch")
-            finally:
-                con.unregister("_incoming_batch")
-
-        total_rows += row_count
-        total_duplicates += dup_count
-        total_dropped += dropped_count
-        manifest_entries.append(
-            {
-                "dt": day,
-                "feed": feed,
-                "slot_utc": raw_obj.slot,
-                "source_object": raw_obj.name,
-                "row_count": row_count,
-                "duplicate_evse_count": dup_count,
-                "dropped_invalid_key_count": dropped_count,
-                "ingested_at_utc": ingested_at,
-            }
+    if not force and existing_names and not set(existing_names).issubset(discovered_names):
+        missing_count = len(set(existing_names) - set(discovered_names))
+        raise ValueError(
+            f"Refusing to shrink existing bronze {feed} partition for {day.isoformat()} "
+            f"({len(discovered_names)} discovered vs {len(existing_names)} in manifest, "
+            f"{missing_count} missing); pass --force to replace"
         )
 
-    manifest_arrow = _manifest_rows_to_arrow(manifest_entries)
-    con.register("_incoming_manifest", manifest_arrow)
+    _create_temp_stage(con, target_ref, manifest_ref)
     try:
-        con.execute("INSERT INTO _stage_manifest SELECT * FROM _incoming_manifest")
-    finally:
-        con.unregister("_incoming_manifest")
+        manifest_entries: list[dict[str, Any]] = []
+        total_rows = 0
+        total_duplicates = 0
+        total_dropped = 0
+        ingested_at = datetime.now(UTC)
 
-    con.execute("BEGIN TRANSACTION")
-    try:
-        con.execute(f"DELETE FROM {target_ref} WHERE dt = ?", [day])
-        con.execute(f"INSERT INTO {target_ref} SELECT * FROM _stage_rows")
-        con.execute(f"DELETE FROM {manifest_ref} WHERE feed = ? AND dt = ?", [feed, day])
-        con.execute(f"INSERT INTO {manifest_ref} SELECT * FROM _stage_manifest")
-        con.execute("COMMIT")
-    except Exception:
-        con.execute("ROLLBACK")
-        raise
+        for raw_obj in discovered:
+            payload = raw_store.read_bytes(raw_obj.name)
+            if feed == "dynamic":
+                extracted_dyn = extract_dynamic(raw_obj, payload)
+                arrow_batch = _dynamic_rows_to_arrow(extracted_dyn.rows)
+                row_count = len(extracted_dyn.rows)
+                dup_count = extracted_dyn.duplicate_evse_count
+                dropped_count = extracted_dyn.dropped_invalid_key_count
+            else:
+                extracted_sta = extract_static(raw_obj, payload)
+                arrow_batch = _static_rows_to_arrow(extracted_sta.rows)
+                row_count = len(extracted_sta.rows)
+                dup_count = extracted_sta.duplicate_evse_count
+                dropped_count = extracted_sta.dropped_invalid_key_count
+
+            if row_count > 0:
+                con.register("_incoming_batch", arrow_batch)
+                try:
+                    con.execute("INSERT INTO _stage_rows BY NAME SELECT * FROM _incoming_batch")
+                finally:
+                    con.unregister("_incoming_batch")
+
+            total_rows += row_count
+            total_duplicates += dup_count
+            total_dropped += dropped_count
+            manifest_entries.append(
+                {
+                    "dt": day,
+                    "feed": feed,
+                    "slot_utc": raw_obj.slot,
+                    "source_object": raw_obj.name,
+                    "row_count": row_count,
+                    "duplicate_evse_count": dup_count,
+                    "dropped_invalid_key_count": dropped_count,
+                    "ingested_at_utc": ingested_at,
+                }
+            )
+
+        manifest_arrow = _manifest_rows_to_arrow(manifest_entries)
+        con.register("_incoming_manifest", manifest_arrow)
+        try:
+            con.execute("INSERT INTO _stage_manifest BY NAME SELECT * FROM _incoming_manifest")
+        finally:
+            con.unregister("_incoming_manifest")
+
+        con.execute("BEGIN TRANSACTION")
+        try:
+            con.execute(f"DELETE FROM {target_ref} WHERE dt = ?", [day])
+            con.execute(f"INSERT INTO {target_ref} BY NAME SELECT * FROM _stage_rows")
+            con.execute(f"DELETE FROM {manifest_ref} WHERE feed = ? AND dt = ?", [feed, day])
+            con.execute(f"INSERT INTO {manifest_ref} BY NAME SELECT * FROM _stage_manifest")
+            con.execute("COMMIT")
+        except Exception:
+            try:
+                con.execute("ROLLBACK")
+            except duckdb.Error:
+                pass
+            raise
     finally:
         con.execute("DROP TABLE IF EXISTS _stage_rows")
         con.execute("DROP TABLE IF EXISTS _stage_manifest")
@@ -434,11 +445,16 @@ def bronze_status(
             CAST(SUM(dropped_invalid_key_count) AS BIGINT) AS total_dropped,
             MAX(ingested_at_utc) AS last_ingested_at_utc
         FROM {manifest_ref}
+        WHERE dt IN (
+            SELECT DISTINCT dt
+            FROM {manifest_ref}
+            ORDER BY dt DESC
+            LIMIT ?
+        )
         GROUP BY dt, feed
         ORDER BY dt DESC, feed ASC
-        LIMIT ?
         """,
-        [days * 2],
+        [days],
     ).fetchall()
     return [
         {

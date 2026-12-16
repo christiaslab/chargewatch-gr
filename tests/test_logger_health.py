@@ -310,6 +310,41 @@ def test_evaluate_health_pass_and_fail_conditions():
     assert outlier_static["result"] == "FAIL"
     assert any("static archive has 1 size outliers" in issue for issue in outlier_static["issues"])
 
+    dup_static = logger_health.evaluate_health(
+        healthy_scheduler,
+        "rev-1",
+        True,
+        healthy_dynamic,
+        {"missing_count": 0, "outlier_count": 0, "duplicate_day_count": 1},
+    )
+    assert dup_static["result"] == "FAIL"
+    assert any("duplicate days" in issue for issue in dup_static["issues"])
+
+
+def test_zero_byte_objects_and_duplicate_static_days_are_flagged():
+    zero_dyn = "\n".join(
+        [
+            _dyn(0, "2026-12-13", "0000"),
+            _dyn(0, "2026-12-13", "0010"),
+        ]
+    )
+    dyn_res = logger_health.analyze_dynamic_listing(
+        zero_dyn,
+        datetime(2026, 12, 13, 0, 0, tzinfo=UTC),
+        datetime(2026, 12, 13, 0, 10, tzinfo=UTC),
+    )
+    assert dyn_res["outlier_count"] == 2
+
+    dup_sta = "\n".join(
+        [
+            _sta(500000, "2026-12-13", "0300"),
+            _sta(500000, "2026-12-13", "0310"),
+        ]
+    )
+    sta_res = logger_health.analyze_static_listing(dup_sta, date(2026, 12, 13), date(2026, 12, 13))
+    assert sta_res["duplicate_day_count"] == 1
+    assert sta_res["duplicate_days"] == ["2026-12-13"]
+
 
 @pytest.mark.parametrize(
     "argv",

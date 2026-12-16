@@ -4,13 +4,13 @@
 # Prerequisite: scripts/setup-gcp.sh has been run at least once (bucket, both
 # service accounts, monitoring). This script only creates/updates the Cloud Run
 # service, the service-scoped run.invoker binding for chargewatch-scheduler
-# (the service must exist first, so it cannot live in setup-gcp.sh — see §6/§7
+# (the service must exist first, so it cannot live in setup-gcp.sh; see §6/§7
 # of docs/specs/m1-logger.md), and the two Scheduler jobs.
 #
 # First-ever `--source` deploy in a project can prompt interactively (enabling
 # Artifact Registry, creating its repo, or a "Continue?" for source deploys).
 # Run this once from an interactive shell before wiring it into any
-# non-interactive automation — a prompt with no tty attached will hang rather
+# non-interactive automation: a prompt with no tty attached will hang rather
 # than proceed.
 #
 # Everything below is idempotent: safe to re-run.
@@ -72,7 +72,7 @@ echo "    ${SERVICE_URL}"
 # Scheduler jobs: describe (existence only) then create-if-absent, then an
 # unconditional update. A job is enabled the moment `create` succeeds, so
 # create must not leave it briefly running on defaults (0 retries, no OIDC
-# auth) — that would mean a job firing every 10 minutes against a
+# auth), which would mean a job firing every 10 minutes against a
 # --no-allow-unauthenticated service, 403ing every run, until the update
 # below happens to also succeed. Build the full flag set once and pass the
 # identical array to both create and update (confirmed via --help: every flag
@@ -84,7 +84,7 @@ upsert_scheduler_job() {
   # --oidc-token-audience is set explicitly to the bare service URL rather
   # than left to its default. Cloud Scheduler defaults the OIDC audience to
   # the entire --uri, and Google's own docs warn the audience must not
-  # contain URL parameters — our --uri always carries ?feed=..., so the
+  # contain URL parameters; our --uri always carries ?feed=..., so the
   # default would produce an invalid audience and every invocation would
   # fail authentication.
   local job_flags=(
@@ -117,7 +117,7 @@ upsert_scheduler_job \
   "*/10 * * * *" \
   "${SERVICE_URL}/run?feed=dynamic"
 
-# Static feed: once a day, deliberately off the 10-minute grid at 03:05 UTC —
+# Static feed: once a day, deliberately off the 10-minute grid at 03:05 UTC;
 # feed phase is unknown; revisit at M2 by comparing max last_updated to fetch
 # time (§7).
 upsert_scheduler_job \
@@ -137,6 +137,5 @@ gcloud scheduler jobs describe chargewatch-logger-static --location "${REGION}"
 
 echo
 echo "Done. Service URL: ${SERVICE_URL}"
-echo "End-to-end check (§11):"
-echo "  gcloud scheduler jobs run chargewatch-logger-dynamic --location ${REGION}"
-echo "  gcloud storage ls -l gs://${BUCKET}/raw/dynamic/"
+echo "Passive verification (wait for the next scheduled 10-minute UTC slot; do not run manual scheduler triggers on prod):"
+echo "  python3 tools/logger_health.py --days 1"

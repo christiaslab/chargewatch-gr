@@ -9,7 +9,7 @@ the national row comes from the same code over all points.
 The columns are separate measurements, never combined into a score. DC share is context
 for reading the other columns, not a measure of quality.
 
-Choices the brief left open, pending owner review:
+Settled metric definitions:
 
 - b: distinct parsed ``last_updated`` instants over charge points with a readable one, so
   the same instant written in two formats counts once.

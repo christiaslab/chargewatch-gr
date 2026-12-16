@@ -106,6 +106,16 @@ def test_real_repository_passes_all_scan(capsys):
             "PRIVATE",
             "secret-like-assignment",
         ),
+        (
+            "config/neon.env.example",
+            "CHARGEWATCH_NEON_CATALOG_URL="
+            + "post"
+            + "gresql://neondb_owner:"
+            + "synth-neon-991"
+            + "@ep-demo.aws.neon.tech/neondb?sslmode=require\n",
+            "synth-neon-991",
+            "credential-bearing-db-uri",
+        ),
     ],
 )
 def test_catches_secret_forms_without_echoing_value(

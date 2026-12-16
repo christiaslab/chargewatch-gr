@@ -34,6 +34,12 @@ Follow-up gap scan on 2026-12-13 (2026-12-05 00:00 → 2026-12-13 16:00 UTC): 1,
 dynamic objects and 9 of 9 static objects (2026-12-05 → 2026-12-13) present; 0 missing
 slots and 0 size outliers (dynamic range 728,326 to 853,092 bytes, median 850,387 bytes).
 
+Follow-up 7-day health check on 2026-12-16 (`tools/logger_health.py --days 7`, `"result": "PASS"`):
+1,008 of 1,008 dynamic objects (range 848,256 to 853,092 bytes, median 851,182 bytes) and
+7 of 7 static objects (range 1,465,847 to 1,484,216 bytes, median 1,482,618 bytes) present;
+0 missing slots, 0 size outliers, both Scheduler jobs `ENABLED`, revision
+`chargewatch-logger-00005-llh` ready.
+
 | Feed | Missing slots (UTC) | Count | Cause |
 |---|---|---|---|
 | dynamic | 2026-11-23 20:30 → 22:00 | 10 | Upstream outage |

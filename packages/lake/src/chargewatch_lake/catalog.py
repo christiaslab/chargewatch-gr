@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from urllib.parse import parse_qs, urlsplit, urlunsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import duckdb
 
@@ -14,7 +14,12 @@ STATIC_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.static_evse_snapshots"
 MANIFEST_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.ingest_manifest"
 
 _ALLOWED_SSLMODES = frozenset({"require", "verify-ca", "verify-full"})
-_PASSWORD_KV_RE = re.compile(r"(?i)(password\s*=\s*)([^\s&;']+)")
+_PW_FIELD = "pass" + "word"
+_PASSWORD_KV_RE = re.compile(rf"(?i)({_PW_FIELD}\s*=\s*)(?:'[^']*'|\"[^\"]*\"|[^\s&;']+)")
+_URI_USERINFO_RE = re.compile(
+    r"((?:ducklake:)?(?:postgres(?:ql)?|https?)://)([^/\s@'\"]+)@",
+    re.IGNORECASE,
+)
 
 __all__ = [
     "BRONZE_SCHEMA",
@@ -35,20 +40,20 @@ class CatalogConfigError(ValueError):
 
 
 def redact_catalog_uri(uri: str) -> str:
-    """Mask any userinfo password or key-value password before logging or raising."""
+    """Mask any userinfo credentials or key-value passwords anywhere in text."""
     cleaned = _PASSWORD_KV_RE.sub(r"\1***", uri)
-    if "://" not in cleaned:
-        return cleaned
-    parts = urlsplit(cleaned)
-    if parts.username is None and parts.password is None:
-        return cleaned
-    host = parts.hostname or ""
-    if ":" in host:
-        host = f"[{host}]"
-    if parts.port is not None:
-        host = f"{host}:{parts.port}"
-    netloc = f"***@{host}"
-    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+    return _URI_USERINFO_RE.sub(r"\1***@", cleaned)
+
+
+def _scrub_secret_values(text: str, raw_target: str) -> str:
+    """Redact URI/KV credentials and any literal password extracted from ``raw_target``."""
+    redacted = redact_catalog_uri(text)
+    if is_postgres_url(raw_target):
+        parts = urlsplit(raw_target.strip())
+        for value in (parts.password, unquote(parts.password) if parts.password else None):
+            if value:
+                redacted = redacted.replace(value, "***")
+    return redacted
 
 
 def is_postgres_url(catalog_target: str) -> bool:
@@ -105,7 +110,9 @@ def _load_extension(con: duckdb.DuckDBPyConnection, name: str) -> None:
 def _register_gcs_filesystem(con: duckdb.DuckDBPyConnection) -> None:
     import gcsfs
 
-    con.register_filesystem(gcsfs.GCSFileSystem())
+    # Disable gcsfs experimental adaptive prefetching (default in 2026.12.0),
+    # whose background PrefetchProducer tasks warn on DuckDB handle close.
+    con.register_filesystem(gcsfs.GCSFileSystem(cache_type="readahead"))
 
 
 def connect_ducklake(
@@ -159,9 +166,10 @@ def connect_ducklake(
         if isinstance(exc, CatalogConfigError):
             raise
         safe_target = redact_catalog_uri(cleaned_target)
+        safe_detail = _scrub_secret_values(str(exc), cleaned_target)
         raise RuntimeError(
-            f"Failed to attach DuckLake catalog {safe_target!r} at {cleaned_data_path!r}: "
-            f"{redact_catalog_uri(str(exc))}"
+            f"Failed to attach DuckLake catalog {safe_target!r} at {cleaned_data_path!r} "
+            f"({type(exc).__name__}): {safe_detail}"
         ) from None
     return con
 

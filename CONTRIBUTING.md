@@ -22,8 +22,8 @@ Thanks for helping. Read this once before your first pull request.
 Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uv sync
-uv run pytest
+uv sync --frozen --all-packages
+uv run --frozen --no-sync pytest
 ```
 
 No cloud access is needed to develop or run the tests.
@@ -33,9 +33,11 @@ No cloud access is needed to develop or run the tests.
 Run the same checks CI runs, plus the kit verification:
 
 ```sh
-uv run ruff check
-uv run ruff format --check
-uv run pytest
+uv run --frozen --no-sync ruff check
+uv run --frozen --no-sync ruff format --check
+uv run --frozen --no-sync pytest
+uv run --frozen --project dashboard pytest dashboard/tests
+python3 tools/pr_secret_scan.py --all
 python3 scripts/verify_kit.py
 ```
 
@@ -54,8 +56,9 @@ say in the pull request what conflicts instead.
 
 ## Review and merge
 
-- `main` accepts changes only through a pull request with one approving review and a
-  green `test` check. History stays linear; merges are rebase merges.
+- `main` accepts changes only through a pull request with linear history, resolved review
+  threads, and passing CI checks (`test` is enforced by the repository ruleset; `verify`,
+  `security`, and `dashboard` run alongside it).
 - The maintainer merges. Do not merge your own pull request.
 
 ## Reporting a vulnerability

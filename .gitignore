@@ -18,12 +18,16 @@ service-account*.json
 data/
 *.parquet
 *.duckdb
+*.ducklake
+*.ducklake.wal
 *.json.zip
 
 # Local
 .DS_Store
 .idea/
+.tmp/
 lifecycle.json
+runs/
 
 # Personal: never published
 LEARNINGS.md

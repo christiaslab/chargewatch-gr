@@ -180,7 +180,8 @@ def test_malformed_object_and_corrupt_zip_do_not_corrupt_existing_day(tmp_path):
         )
         (raw_root / bad_name).unlink()
 
-        # Corrupt zip on a second valid slot aborts before DuckLake transaction commits.
+        # Corrupt zip on a second valid slot aborts before DuckLake transaction commits
+        # and cleans up temporary staging tables on the shared connection.
         corrupt_obj = RawObject("dynamic", datetime(2026, 12, 6, 6, 10, tzinfo=UTC))
         _write_raw(raw_root, corrupt_obj.name, b"corrupt zip bytes")
         with pytest.raises(BronzeExtractError):
@@ -188,6 +189,58 @@ def test_malformed_object_and_corrupt_zip_do_not_corrupt_existing_day(tmp_path):
         assert (
             con.execute(f"SELECT COUNT(*) FROM {DYNAMIC_TABLE}").fetchone()[0] == first.rows_written
         )
+        temp_tables = {
+            row[0]
+            for row in con.execute(
+                "SELECT table_name FROM duckdb_tables() WHERE temporary = true"
+            ).fetchall()
+        }
+        assert "_stage_rows" not in temp_tables
+        assert "_stage_manifest" not in temp_tables
+    finally:
+        con.close()
+
+
+def test_load_day_refuses_shrinkage_unless_forced_and_status_respects_distinct_days(tmp_path):
+    raw_root = tmp_path / "raw_store"
+    lake_dir = tmp_path / "lake"
+    catalog_file = tmp_path / "catalog.ducklake"
+    dyn_bytes = _zip_fixture("dynamic.json")
+
+    day1 = date(2026, 12, 6)
+    day2 = date(2026, 12, 7)
+    slot_a = RawObject("dynamic", datetime(2026, 12, 6, 6, 0, tzinfo=UTC))
+    slot_b = RawObject("dynamic", datetime(2026, 12, 6, 6, 10, tzinfo=UTC))
+    slot_c = RawObject("dynamic", datetime(2026, 12, 7, 6, 0, tzinfo=UTC))
+    _write_raw(raw_root, slot_a.name, dyn_bytes)
+    _write_raw(raw_root, slot_b.name, dyn_bytes)
+    _write_raw(raw_root, slot_c.name, dyn_bytes)
+
+    store = LocalRawStore(raw_root)
+    con = connect_ducklake(str(catalog_file), str(lake_dir))
+    try:
+        init_bronze_schema(con)
+        full = load_day(con, store, "dynamic", day1)
+        load_day(con, store, "dynamic", day2)
+        assert full.objects_processed == 2
+
+        # Removing one slot from raw_store must not silently shrink day1 without --force.
+        (raw_root / slot_b.name).unlink()
+        with pytest.raises(ValueError, match="Refusing to shrink"):
+            load_day(con, store, "dynamic", day1)
+        assert (
+            con.execute(f"SELECT COUNT(*) FROM {DYNAMIC_TABLE} WHERE dt = ?", [day1]).fetchone()[0]
+            == full.rows_written
+        )
+
+        # Explicit force=True replaces the partition cleanly.
+        forced = load_day(con, store, "dynamic", day1, force=True)
+        assert forced.status == "loaded"
+        assert forced.objects_processed == 1
+
+        # bronze_status(days=1) returns only 1 distinct date even when each day has 1 feed.
+        one_day = bronze_status(con, days=1)
+        assert {entry["day"] for entry in one_day} == {"2026-12-07"}
     finally:
         con.close()
 

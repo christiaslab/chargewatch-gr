@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from chargewatch.raw.layout import DEFAULT_PREFIX
+
+
+def _gcs_bucket_from_uri(uri: str) -> str | None:
+    stripped = uri.strip()
+    if not stripped.startswith("gs://"):
+        return None
+    remainder = stripped.removeprefix("gs://")
+    bucket = remainder.split("/", 1)[0].strip()
+    return bucket or None
 
 
 class LakeSettings(BaseSettings):
@@ -22,9 +31,19 @@ class LakeSettings(BaseSettings):
     raw_bucket: str = ""
     raw_prefix: str = Field(default=DEFAULT_PREFIX)
     lake_data_path: str = ""
-    neon_catalog_url: str = ""
+    neon_catalog_url: SecretStr = Field(default=SecretStr(""))
     neon_secret_resource: str = ""
     local_catalog_path: str = ""
+
+    def ensure_distinct_gcs_buckets(self) -> None:
+        """Fail closed when raw_bucket and lake_data_path target the same GCS bucket."""
+        raw = self.raw_bucket.strip()
+        lake_bucket = _gcs_bucket_from_uri(self.lake_data_path)
+        if raw and lake_bucket and raw == lake_bucket:
+            raise ValueError(
+                "CHARGEWATCH_RAW_BUCKET and CHARGEWATCH_LAKE_DATA_PATH must target "
+                "distinct GCS buckets so lake writes never touch the raw bucket"
+            )
 
     def resolve_catalog_target(self) -> str:
         """Return the DuckLake metadata catalog target (local file or Postgres URL).
@@ -36,8 +55,9 @@ class LakeSettings(BaseSettings):
         """
         if self.local_catalog_path.strip():
             return self.local_catalog_path.strip()
-        if self.neon_catalog_url.strip():
-            return self.neon_catalog_url.strip()
+        direct_url = self.neon_catalog_url.get_secret_value().strip()
+        if direct_url:
+            return direct_url
         if self.neon_secret_resource.strip():
             return fetch_secret_version(self.neon_secret_resource.strip())
         raise ValueError(

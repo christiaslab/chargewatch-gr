@@ -36,4 +36,4 @@ It must print `"result": "PASS"`. Do not weaken a check to make it pass; report 
 
 ## Enforcement
 
-Mechanically enforced by `scripts/verify_kit.py`: the permission deny list and no-bypass setting, hook wiring, the project specification and its verification command, the shape of every skill, the commit-history rule over `HEAD`, the staged-content rules, task briefs under `tasks/`, and the kit digests. Documented guidance only: language, bounded tasks, write scope, report style.
+Mechanically enforced by `scripts/verify_kit.py`: the permission deny list and no-bypass setting, hook wiring, the project specification and its verification command, the shape of every skill, the commit-history rule over `HEAD`, the staged-content rules, task briefs under `tasks/`, and the kit digests. Documented guidance only: language, bounded tasks, write scope, report style. Digest-pinned kit copies under `policies/` and `docs/KIT_BOOK.md` occasionally name PAES origin-only files (such as `code-review-rules.md`); those paths are expected to be absent in this checkout.

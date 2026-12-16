@@ -18,13 +18,13 @@ DASHES = re.compile(r"[\u2013\u2014]")
 
 def _owned_text_files() -> list[str]:
     names = subprocess.run(
-        ["git", "ls-files", "--", "*.md", "*.py", "*.yaml", "*.yml", "*.toml"],
+        ["git", "ls-files", "--", "*.md", "*.py", "*.sh", "*.yaml", "*.yml", "*.toml"],
         capture_output=True,
         text=True,
         check=True,
         cwd=ROOT,
     ).stdout.split()
-    return [n for n in names if not n.startswith(FROZEN + KIT_COPIES)]
+    return [n for n in names if not n.startswith(FROZEN + KIT_COPIES) or n.endswith(".sh")]
 
 
 def test_claude_md_stays_within_its_budget():

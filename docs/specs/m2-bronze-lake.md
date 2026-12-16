@@ -1,6 +1,6 @@
 # M2: Bronze / DuckLake spec
 
-*Status: proposed (2026-12-16). Implements M2 in `docs/roadmap.md` and decision #29 (clarifying
+*Status: implemented and verified in dev (2026-12-16; local CLI merged in PR #66, live dev smoke test passed 2026-12-16). Implements M2 in `docs/roadmap.md` and decision #29 (clarifying
 decision #6 for Bronze vs Silver). Read `CLAUDE.md` and `GLOSSARY.md` first: their hard rules and
 domain terms bind every section below.*
 
@@ -342,14 +342,33 @@ daily by Cloud Scheduler. Streamed zip-by-zip extraction keeps peak memory well 
 
 ## 12. Definition of done
 
-- [ ] `tasks/m2-002-bronze-lake.json` passes `python3 scripts/task_contract.py`.
-- [ ] All offline tests pass: `uv run --frozen --all-packages pytest tests packages/lake/tests`,
+- [x] `tasks/m2-002-bronze-lake.json` passes `python3 scripts/task_contract.py` (verified at PR #66 merge `6b86188`; brief archived after merge).
+- [x] All offline tests pass: `uv run --frozen --all-packages pytest tests packages/lake/tests`,
       `uv run --frozen pytest`, `uv run --frozen --project dashboard pytest dashboard/tests`.
-- [ ] Lint, format, secret scan, and kit verification pass: `uv run --frozen ruff check`,
+- [x] Lint, format, secret scan, and kit verification pass: `uv run --frozen ruff check`,
       `uv run --frozen ruff format --check`, `.venv/bin/python tools/pr_secret_scan.py --all`,
       `python3 scripts/verify_kit.py`.
-- [ ] `tests/test_write_path_guard.py` and `tests/test_guardrails.py` pass unchanged (logger
+- [x] `tests/test_write_path_guard.py` and `tests/test_guardrails.py` pass unchanged (logger
       package and Dockerfile remain strictly isolated).
-- [ ] Dev proof (owner-run): 1 to 2 recent Standard-storage UTC days loaded into
-      `gs://chargewatch-lake-gr-dev/ducklake/` and Neon `chargewatch-dev`, verified idempotent on
-      a second run, with row counts matching `bronze.ingest_manifest`.
+- [x] Dev proof (owner-authorized run, 2026-12-16): 2 recent Standard-storage UTC days
+      (`2026-12-14` and `2026-12-15`) copied read-only (`-n`) into `chargewatch-raw-gr-dev` and
+      loaded into `gs://chargewatch-lake-gr-dev/ducklake/bronze/` and Neon `chargewatch-dev`:
+      - `2026-12-14`: 1 static object (`10,263` rows: `102` `publish=false`, `10,161` `publish=true`),
+        144 dynamic objects (`1,478,458` rows, `0` duplicates, `0` dropped).
+      - `2026-12-15`: 1 static object (`10,269` rows: `103` `publish=false`, `10,166` `publish=true`),
+        144 dynamic objects (`1,479,422` rows, `0` duplicates, `0` dropped).
+      - Repeat `load --day 2026-12-14` returned `skipped_up_to_date` for both feeds (`0` rows written).
+      - 8 Hive-partitioned Parquet files landed (`43.25 MiB` total); direct `COUNT(*)` on both
+        Bronze tables matched `bronze.ingest_manifest` exactly.
+
+### Implementation addendum (2026-12-16)
+
+Post-smoke-test hardening landed in the consolidation PR (`chore/repo-003-m2-consolidation`):
+
+- Disabled `gcsfs` experimental adaptive prefetching (`cache_type="readahead"`) to eliminate
+  `PrefetchProducer` stderr warnings on DuckDB GCS reads.
+- Hardened credential safety (`SecretStr` on `LakeSettings.neon_catalog_url`, embedded-URI and
+  quoted-password redaction in `catalog.py`, distinct raw/lake GCS bucket check).
+- Hardened `bronze.py` with monotonic day-replacement protection (refusing partition shrinkage
+  unless `--force`), `INSERT ... BY NAME`, guaranteed staging table cleanup on extraction errors,
+  and distinct-day filtering in `bronze_status`.

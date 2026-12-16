@@ -118,4 +118,14 @@ Accepted, not a finding: the deny list is prefix-matched, so under `acknowledged
 | R3 | The note on #15 under decision 21 (`3430892`) |
 | R1, R2, R5, R10, R11 | `9e9f18d` |
 
-The other findings are rows in `docs/BACKLOG.md`, or open with the owner outside the repository.
+## Closed, 2026-12-16
+
+| Findings | Resolution |
+|---|---|
+| G1, G2, G4 | Closed by `tools/pr_secret_scan.py` + `security.yml` (`5c695a1`), `CONTRIBUTING.md` hook note, and `--frozen` CI steps (`fb1f129`) |
+| R6 | Closed: M1 marked `Closed (running)` in `docs/roadmap.md` (9/9 DoD verified) |
+| R7 | Closed: Streamlit Community Cloud hosting recorded in `docs/roadmap.md` and `dashboard/README.md` |
+| R8 | Closed: real trimmed fixture added (decision #26) and tested across `dashboard/tests/` and `packages/lake/tests/test_extract.py` |
+| R9, W3, W5 | Closed: `WriteObject` verified in `scripts/setup-gcp.sh`, neutral `.gitignore` comment, and 13 em/en dashes removed from `scripts/deploy.sh` and `scripts/setup-gcp.sh` (frozen records keep their text) |
+
+Remaining open: `R4` (origin-only links inside digest-pinned kit copies; noted in `AGENTS.md` and queued upstream) and `G5` (GitHub ruleset `24646256` verified 2026-12-16: `test` is required; adding `verify` and `security` stays with the owner). Exposure findings stay private with the owner per decision #21.
