@@ -6,7 +6,7 @@ never exist. Everything after M1 can pause and resume with zero data loss. The *
 is the plan; the calendar is not.
 
 *Order revised 2026-09-21, superseding the original 10-week plan; decisions #13-15 in
-`docs/decisions.md` record why. Status updated 2026-12-13.*
+`docs/decisions.md` record why. Status updated 2026-12-16.*
 
 ## Order
 
@@ -14,8 +14,8 @@ is the plan; the calendar is not.
 |---|---|---|---|
 | **M1** | **Ingestion + alerting** | Cloud Run + Scheduler every 10 min, raw → GCS, dead-man's switch. The only time-critical item. Definition of done below. | **Running** |
 | unnumbered | Operator data-quality scorecard | First public artifact, live on Streamlit Community Cloud beside the stale-status view. Computable from a *single* snapshot, no history needed. | **Running** |
-| unnumbered | Separate dev cloud project | Dedicated GCP dev project provisioned with OpenTofu before M2 (decisions 17 and 12). | Planned |
-| M2 | Bronze / DuckLake | Daily Parquet batching from raw into DuckLake. | Planned |
+| unnumbered | Separate dev cloud project | Dedicated GCP dev project provisioned with OpenTofu (`infra/dev/`) and Neon dev catalog before M2 (decisions 17 and 12). | **Running** |
+| M2 | Bronze / DuckLake | Daily structured Parquet batching from raw into DuckLake (`docs/specs/m2-bronze-lake.md`, decision #29). | Planned |
 | M3 | Contracts | Pydantic schemas for both feeds. Validation runs here, downstream of raw: a schema change breaks M3, never M1. | Planned |
 | unnumbered | Transitions (SCD-2) + gold marts | Polars diff → transitions; SQLMesh silver → gold: uptime by EVSE / operator / region, AC-DC normalised. The technical highlight. | Planned |
 | unnumbered | Manual report | First report, written by hand and published. | Planned |

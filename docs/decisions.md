@@ -425,3 +425,25 @@ first, then the scorecard page.
 *Ends when:* the owner resumes work.
 
 *Ended 2026-12-13:* work resumed; increment 2b merged as PR #58, putting both dashboard pages live.
+
+### 29. Bronze holds daily structured Parquet per feed; transitions remain the long-term silver lake
+Ruled 2026-12-16 (M2 spec, `docs/specs/m2-bronze-lake.md`). Entry #6 says the lake stores state
+transitions rather than every snapshot so long-term storage does not retain ~525M raw snapshot
+rows per year. M2 clarifies the boundary between Bronze and Silver:
+
+- **Bronze (M2)** stores daily structured Parquet per feed in DuckLake
+  (`bronze.dynamic_evse_snapshots`, `bronze.static_evse_snapshots`, and `bronze.ingest_manifest`),
+  keyed at `(slot_utc, location_id, evse_uid)`. Bronze is the typed, queryable landing zone over
+  `raw/` that feeds M3 contracts and the downstream SCD-2 diff job.
+- **Silver (Transitions milestone)** diffs consecutive Bronze snapshots into compact SCD-2 state
+  transitions, preserving the storage argument of #6 for multi-year analytical history.
+- Because every Bronze partition is recomputable from `raw/` (#5), Bronze retention is bounded
+  once downstream transitions are running rather than accumulating raw snapshot rows indefinitely.
+
+M2 ships first as a local CLI batch runner in `packages/lake/` verified against the dev GCP
+project and dev Neon catalog on a bounded 1 to 2 recent-day backfill from production Standard
+storage. Cloud Run Job packaging and scheduling follow in a separate increment outside the
+logger's 256 MiB / 60s service shape (#2, #15).
+
+*Reverses if:* daily Bronze Parquet proves unnecessary and the Polars diff reads raw `.json.zip`
+directly into SCD-2 transitions without a Bronze DuckLake table.
