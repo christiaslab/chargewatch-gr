@@ -1,0 +1,454 @@
+"""Transactional day-level Bronze loader into DuckLake."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any, Literal, Protocol
+
+import duckdb
+import pyarrow as pa
+
+from chargewatch.raw.layout import (
+    DEFAULT_PREFIX,
+    Feed,
+    RawObject,
+    iter_raw_objects,
+    listing_prefix,
+)
+from chargewatch_lake.catalog import BRONZE_SCHEMA, CATALOG_ALIAS
+from chargewatch_lake.extract import (
+    DynamicEvseRow,
+    StaticEvseRow,
+    extract_dynamic,
+    extract_static,
+)
+
+LoadStatus = Literal["loaded", "skipped_up_to_date", "skipped_empty"]
+
+__all__ = [
+    "DayLoadResult",
+    "GCSRawStore",
+    "LocalRawStore",
+    "RawStore",
+    "bronze_status",
+    "load_day",
+]
+
+_DYNAMIC_ARROW_SCHEMA = pa.schema(
+    [
+        pa.field("dt", pa.date32(), nullable=False),
+        pa.field("slot_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+        pa.field("source_object", pa.string(), nullable=False),
+        pa.field("country_code", pa.string(), nullable=True),
+        pa.field("party_id", pa.string(), nullable=True),
+        pa.field("location_id", pa.string(), nullable=False),
+        pa.field("evse_uid", pa.string(), nullable=False),
+        pa.field("evse_id", pa.string(), nullable=True),
+        pa.field("status", pa.string(), nullable=True),
+        pa.field("evse_last_updated_utc", pa.timestamp("us", tz="UTC"), nullable=True),
+        pa.field("location_last_updated_utc", pa.timestamp("us", tz="UTC"), nullable=True),
+        pa.field("connector_count", pa.int32(), nullable=False),
+        pa.field("has_tariff", pa.bool_(), nullable=False),
+        pa.field("tariffs_json", pa.string(), nullable=True),
+    ]
+)
+
+_STATIC_ARROW_SCHEMA = pa.schema(
+    [
+        pa.field("dt", pa.date32(), nullable=False),
+        pa.field("slot_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+        pa.field("source_object", pa.string(), nullable=False),
+        pa.field("country_code", pa.string(), nullable=True),
+        pa.field("party_id", pa.string(), nullable=True),
+        pa.field("location_id", pa.string(), nullable=False),
+        pa.field("publish", pa.bool_(), nullable=True),
+        pa.field("city_raw", pa.string(), nullable=True),
+        pa.field("latitude", pa.float64(), nullable=True),
+        pa.field("longitude", pa.float64(), nullable=True),
+        pa.field("parking_type", pa.string(), nullable=True),
+        pa.field("energy_mix_json", pa.string(), nullable=True),
+        pa.field("evse_uid", pa.string(), nullable=False),
+        pa.field("evse_id", pa.string(), nullable=True),
+        pa.field("connector_count", pa.int32(), nullable=False),
+        pa.field("connectors_json", pa.string(), nullable=True),
+    ]
+)
+
+_MANIFEST_ARROW_SCHEMA = pa.schema(
+    [
+        pa.field("dt", pa.date32(), nullable=False),
+        pa.field("feed", pa.string(), nullable=False),
+        pa.field("slot_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+        pa.field("source_object", pa.string(), nullable=False),
+        pa.field("row_count", pa.int64(), nullable=False),
+        pa.field("duplicate_evse_count", pa.int64(), nullable=False),
+        pa.field("dropped_invalid_key_count", pa.int64(), nullable=False),
+        pa.field("ingested_at_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+    ]
+)
+
+
+class RawStore(Protocol):
+    """Read-only seam over the raw archive (GCS in dev/prod, local directory in tests)."""
+
+    def list_names(self, prefix: str) -> Iterable[str]:
+        """Yield object names beginning with ``prefix``."""
+        ...
+
+    def read_bytes(self, name: str) -> bytes:
+        """Return raw object bytes for ``name`` without mutating the store."""
+        ...
+
+
+class LocalRawStore:
+    """Read-only raw store backed by a local filesystem directory."""
+
+    def __init__(self, root: Path) -> None:
+        self._root = root.resolve()
+
+    def list_names(self, prefix: str) -> list[str]:
+        if not self._root.exists():
+            return []
+        matched: list[str] = []
+        for path in sorted(self._root.rglob("*")):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(self._root).as_posix()
+            if rel.startswith(prefix):
+                matched.append(rel)
+        return matched
+
+    def read_bytes(self, name: str) -> bytes:
+        target = (self._root / name).resolve()
+        if not target.is_relative_to(self._root):
+            raise ValueError(f"object name escapes local store root: {name!r}")
+        return target.read_bytes()
+
+
+class GCSRawStore:
+    """Read-only raw store backed by a GCS bucket (requires storage.objectViewer only)."""
+
+    def __init__(self, bucket_name: str, client: Any | None = None) -> None:
+        if not bucket_name.strip():
+            raise ValueError("raw bucket name must be non-empty")
+        if client is None:
+            from google.cloud import storage
+
+            client = storage.Client()
+        self._client = client
+        self._bucket_name = bucket_name.strip()
+        self._bucket = self._client.bucket(self._bucket_name)
+
+    def list_names(self, prefix: str) -> list[str]:
+        blobs = self._client.list_blobs(self._bucket_name, prefix=prefix)
+        return [blob.name for blob in blobs]
+
+    def read_bytes(self, name: str) -> bytes:
+        return self._bucket.blob(name).download_as_bytes()
+
+
+@dataclass(frozen=True)
+class DayLoadResult:
+    """Structured summary for one (feed, day) Bronze load operation."""
+
+    day: date
+    feed: Feed
+    status: LoadStatus
+    objects_processed: int
+    rows_written: int
+    duplicate_evse_count: int
+    dropped_invalid_key_count: int
+    duration_ms: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "day": self.day.isoformat(),
+            "feed": self.feed,
+            "status": self.status,
+            "objects_processed": self.objects_processed,
+            "rows_written": self.rows_written,
+            "duplicate_evse_count": self.duplicate_evse_count,
+            "dropped_invalid_key_count": self.dropped_invalid_key_count,
+            "duration_ms": self.duration_ms,
+        }
+
+
+def _dynamic_rows_to_arrow(rows: Sequence[DynamicEvseRow]) -> pa.Table:
+    return pa.Table.from_pydict(
+        {
+            "dt": [r.dt for r in rows],
+            "slot_utc": [r.slot_utc for r in rows],
+            "source_object": [r.source_object for r in rows],
+            "country_code": [r.country_code for r in rows],
+            "party_id": [r.party_id for r in rows],
+            "location_id": [r.location_id for r in rows],
+            "evse_uid": [r.evse_uid for r in rows],
+            "evse_id": [r.evse_id for r in rows],
+            "status": [r.status for r in rows],
+            "evse_last_updated_utc": [r.evse_last_updated_utc for r in rows],
+            "location_last_updated_utc": [r.location_last_updated_utc for r in rows],
+            "connector_count": [r.connector_count for r in rows],
+            "has_tariff": [r.has_tariff for r in rows],
+            "tariffs_json": [r.tariffs_json for r in rows],
+        },
+        schema=_DYNAMIC_ARROW_SCHEMA,
+    )
+
+
+def _static_rows_to_arrow(rows: Sequence[StaticEvseRow]) -> pa.Table:
+    return pa.Table.from_pydict(
+        {
+            "dt": [r.dt for r in rows],
+            "slot_utc": [r.slot_utc for r in rows],
+            "source_object": [r.source_object for r in rows],
+            "country_code": [r.country_code for r in rows],
+            "party_id": [r.party_id for r in rows],
+            "location_id": [r.location_id for r in rows],
+            "publish": [r.publish for r in rows],
+            "city_raw": [r.city_raw for r in rows],
+            "latitude": [r.latitude for r in rows],
+            "longitude": [r.longitude for r in rows],
+            "parking_type": [r.parking_type for r in rows],
+            "energy_mix_json": [r.energy_mix_json for r in rows],
+            "evse_uid": [r.evse_uid for r in rows],
+            "evse_id": [r.evse_id for r in rows],
+            "connector_count": [r.connector_count for r in rows],
+            "connectors_json": [r.connectors_json for r in rows],
+        },
+        schema=_STATIC_ARROW_SCHEMA,
+    )
+
+
+def _manifest_rows_to_arrow(entries: Sequence[dict[str, Any]]) -> pa.Table:
+    return pa.Table.from_pydict(
+        {
+            "dt": [e["dt"] for e in entries],
+            "feed": [e["feed"] for e in entries],
+            "slot_utc": [e["slot_utc"] for e in entries],
+            "source_object": [e["source_object"] for e in entries],
+            "row_count": [e["row_count"] for e in entries],
+            "duplicate_evse_count": [e["duplicate_evse_count"] for e in entries],
+            "dropped_invalid_key_count": [e["dropped_invalid_key_count"] for e in entries],
+            "ingested_at_utc": [e["ingested_at_utc"] for e in entries],
+        },
+        schema=_MANIFEST_ARROW_SCHEMA,
+    )
+
+
+def _discover_day_objects(
+    raw_store: RawStore,
+    feed: Feed,
+    day: date,
+    *,
+    raw_prefix: str,
+) -> list[RawObject]:
+    prefix = listing_prefix(feed, day=day, prefix=raw_prefix)
+    names = raw_store.list_names(prefix)
+    parsed = [
+        obj
+        for obj in iter_raw_objects(names, prefix=raw_prefix, feed=feed)
+        if obj.slot.date() == day
+    ]
+    parsed.sort(key=lambda obj: (obj.slot, obj.name))
+    return parsed
+
+
+def _existing_manifest_objects(
+    con: duckdb.DuckDBPyConnection,
+    feed: Feed,
+    day: date,
+    *,
+    manifest_ref: str,
+) -> list[str]:
+    rows = con.execute(
+        f"SELECT source_object FROM {manifest_ref} "
+        "WHERE feed = ? AND dt = ? ORDER BY source_object",
+        [feed, day],
+    ).fetchall()
+    return [row[0] for row in rows]
+
+
+def _create_temp_stage(
+    con: duckdb.DuckDBPyConnection,
+    target_ref: str,
+    manifest_ref: str,
+) -> None:
+    con.execute(f"CREATE OR REPLACE TEMP TABLE _stage_rows AS SELECT * FROM {target_ref} LIMIT 0")
+    con.execute(
+        f"CREATE OR REPLACE TEMP TABLE _stage_manifest AS SELECT * FROM {manifest_ref} LIMIT 0"
+    )
+
+
+def load_day(
+    con: duckdb.DuckDBPyConnection,
+    raw_store: RawStore,
+    feed: Feed,
+    day: date,
+    *,
+    raw_prefix: str = DEFAULT_PREFIX,
+    force: bool = False,
+    alias: str = CATALOG_ALIAS,
+) -> DayLoadResult:
+    """Idempotently load one UTC day for ``feed`` into Bronze DuckLake tables.
+
+    Streams raw objects one at a time into local DuckDB temp staging tables so
+    memory stays bounded across 144 dynamic snapshots per day, then replaces
+    the day partition and its manifest rows inside one DuckLake transaction.
+    """
+    started = time.monotonic()
+    schema_ref = f"{alias}.{BRONZE_SCHEMA}"
+    target_ref = (
+        f"{schema_ref}.dynamic_evse_snapshots"
+        if feed == "dynamic"
+        else f"{schema_ref}.static_evse_snapshots"
+    )
+    manifest_ref = f"{schema_ref}.ingest_manifest"
+
+    discovered = _discover_day_objects(raw_store, feed, day, raw_prefix=raw_prefix)
+    if not discovered:
+        return DayLoadResult(
+            day=day,
+            feed=feed,
+            status="skipped_empty",
+            objects_processed=0,
+            rows_written=0,
+            duplicate_evse_count=0,
+            dropped_invalid_key_count=0,
+            duration_ms=int((time.monotonic() - started) * 1000),
+        )
+
+    discovered_names = sorted(obj.name for obj in discovered)
+    existing_names = _existing_manifest_objects(con, feed, day, manifest_ref=manifest_ref)
+    if not force and existing_names == discovered_names:
+        return DayLoadResult(
+            day=day,
+            feed=feed,
+            status="skipped_up_to_date",
+            objects_processed=0,
+            rows_written=0,
+            duplicate_evse_count=0,
+            dropped_invalid_key_count=0,
+            duration_ms=int((time.monotonic() - started) * 1000),
+        )
+
+    _create_temp_stage(con, target_ref, manifest_ref)
+    manifest_entries: list[dict[str, Any]] = []
+    total_rows = 0
+    total_duplicates = 0
+    total_dropped = 0
+    ingested_at = datetime.now(UTC)
+
+    for raw_obj in discovered:
+        payload = raw_store.read_bytes(raw_obj.name)
+        if feed == "dynamic":
+            extracted_dyn = extract_dynamic(raw_obj, payload)
+            arrow_batch = _dynamic_rows_to_arrow(extracted_dyn.rows)
+            row_count = len(extracted_dyn.rows)
+            dup_count = extracted_dyn.duplicate_evse_count
+            dropped_count = extracted_dyn.dropped_invalid_key_count
+        else:
+            extracted_sta = extract_static(raw_obj, payload)
+            arrow_batch = _static_rows_to_arrow(extracted_sta.rows)
+            row_count = len(extracted_sta.rows)
+            dup_count = extracted_sta.duplicate_evse_count
+            dropped_count = extracted_sta.dropped_invalid_key_count
+
+        if row_count > 0:
+            con.register("_incoming_batch", arrow_batch)
+            try:
+                con.execute("INSERT INTO _stage_rows SELECT * FROM _incoming_batch")
+            finally:
+                con.unregister("_incoming_batch")
+
+        total_rows += row_count
+        total_duplicates += dup_count
+        total_dropped += dropped_count
+        manifest_entries.append(
+            {
+                "dt": day,
+                "feed": feed,
+                "slot_utc": raw_obj.slot,
+                "source_object": raw_obj.name,
+                "row_count": row_count,
+                "duplicate_evse_count": dup_count,
+                "dropped_invalid_key_count": dropped_count,
+                "ingested_at_utc": ingested_at,
+            }
+        )
+
+    manifest_arrow = _manifest_rows_to_arrow(manifest_entries)
+    con.register("_incoming_manifest", manifest_arrow)
+    try:
+        con.execute("INSERT INTO _stage_manifest SELECT * FROM _incoming_manifest")
+    finally:
+        con.unregister("_incoming_manifest")
+
+    con.execute("BEGIN TRANSACTION")
+    try:
+        con.execute(f"DELETE FROM {target_ref} WHERE dt = ?", [day])
+        con.execute(f"INSERT INTO {target_ref} SELECT * FROM _stage_rows")
+        con.execute(f"DELETE FROM {manifest_ref} WHERE feed = ? AND dt = ?", [feed, day])
+        con.execute(f"INSERT INTO {manifest_ref} SELECT * FROM _stage_manifest")
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+    finally:
+        con.execute("DROP TABLE IF EXISTS _stage_rows")
+        con.execute("DROP TABLE IF EXISTS _stage_manifest")
+
+    return DayLoadResult(
+        day=day,
+        feed=feed,
+        status="loaded",
+        objects_processed=len(discovered),
+        rows_written=total_rows,
+        duplicate_evse_count=total_duplicates,
+        dropped_invalid_key_count=total_dropped,
+        duration_ms=int((time.monotonic() - started) * 1000),
+    )
+
+
+def bronze_status(
+    con: duckdb.DuckDBPyConnection,
+    *,
+    days: int = 7,
+    alias: str = CATALOG_ALIAS,
+) -> list[dict[str, Any]]:
+    """Return per-(day, feed) Bronze load totals from bronze.ingest_manifest."""
+    if days < 1:
+        raise ValueError("days must be at least 1")
+    manifest_ref = f"{alias}.{BRONZE_SCHEMA}.ingest_manifest"
+    rows = con.execute(
+        f"""
+        SELECT
+            dt,
+            feed,
+            COUNT(*) AS object_count,
+            CAST(SUM(row_count) AS BIGINT) AS total_rows,
+            CAST(SUM(duplicate_evse_count) AS BIGINT) AS total_duplicates,
+            CAST(SUM(dropped_invalid_key_count) AS BIGINT) AS total_dropped,
+            MAX(ingested_at_utc) AS last_ingested_at_utc
+        FROM {manifest_ref}
+        GROUP BY dt, feed
+        ORDER BY dt DESC, feed ASC
+        LIMIT ?
+        """,
+        [days * 2],
+    ).fetchall()
+    return [
+        {
+            "day": row[0].isoformat(),
+            "feed": row[1],
+            "object_count": int(row[2]),
+            "total_rows": int(row[3]),
+            "total_duplicates": int(row[4]),
+            "total_dropped": int(row[5]),
+            "last_ingested_at_utc": row[6].isoformat() if row[6] is not None else None,
+        }
+        for row in rows
+    ]

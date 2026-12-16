@@ -1,0 +1,241 @@
+"""DuckLake catalog attachment, security validation, and Bronze DDL."""
+
+from __future__ import annotations
+
+import re
+from urllib.parse import parse_qs, urlsplit, urlunsplit
+
+import duckdb
+
+CATALOG_ALIAS = "cw"
+BRONZE_SCHEMA = "bronze"
+DYNAMIC_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.dynamic_evse_snapshots"
+STATIC_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.static_evse_snapshots"
+MANIFEST_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.ingest_manifest"
+
+_ALLOWED_SSLMODES = frozenset({"require", "verify-ca", "verify-full"})
+_PASSWORD_KV_RE = re.compile(r"(?i)(password\s*=\s*)([^\s&;']+)")
+
+__all__ = [
+    "BRONZE_SCHEMA",
+    "CATALOG_ALIAS",
+    "CatalogConfigError",
+    "DYNAMIC_TABLE",
+    "MANIFEST_TABLE",
+    "STATIC_TABLE",
+    "connect_ducklake",
+    "init_bronze_schema",
+    "redact_catalog_uri",
+    "validate_postgres_catalog_url",
+]
+
+
+class CatalogConfigError(ValueError):
+    """A DuckLake catalog URI or data path violates configuration or security rules."""
+
+
+def redact_catalog_uri(uri: str) -> str:
+    """Mask any userinfo password or key-value password before logging or raising."""
+    cleaned = _PASSWORD_KV_RE.sub(r"\1***", uri)
+    if "://" not in cleaned:
+        return cleaned
+    parts = urlsplit(cleaned)
+    if parts.username is None and parts.password is None:
+        return cleaned
+    host = parts.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
+    if parts.port is not None:
+        host = f"{host}:{parts.port}"
+    netloc = f"***@{host}"
+    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+
+
+def is_postgres_url(catalog_target: str) -> bool:
+    """Return True when catalog_target is a Postgres connection URL."""
+    lowered = catalog_target.strip().lower()
+    return lowered.startswith(("postgres://", "postgresql://"))
+
+
+def validate_postgres_catalog_url(url: str) -> str:
+    """Validate that a Neon/Postgres catalog URL is direct (no -pooler) and TLS-enforced."""
+    stripped = url.strip()
+    if not is_postgres_url(stripped):
+        safe = redact_catalog_uri(stripped)
+        raise CatalogConfigError(f"expected postgres:// or postgresql:// catalog URL, got {safe!r}")
+    _check_no_control_chars(stripped, "catalog URL")
+    parts = urlsplit(stripped)
+    hostname = (parts.hostname or "").lower()
+    if not hostname:
+        raise CatalogConfigError(
+            f"Postgres catalog URL has no hostname: {redact_catalog_uri(stripped)!r}"
+        )
+    if "-pooler" in hostname:
+        raise CatalogConfigError(
+            "DuckLake requires a direct Postgres connection without '-pooler' in the hostname: "
+            f"{redact_catalog_uri(stripped)!r}"
+        )
+    params = parse_qs(parts.query, keep_blank_values=False)
+    sslmodes = [v.strip().lower() for v in params.get("sslmode", [])]
+    if not sslmodes or any(mode not in _ALLOWED_SSLMODES for mode in sslmodes):
+        raise CatalogConfigError(
+            "Postgres catalog URL must set sslmode=require (or verify-ca / verify-full): "
+            f"{redact_catalog_uri(stripped)!r}"
+        )
+    return stripped
+
+
+def _check_no_control_chars(value: str, label: str) -> None:
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise CatalogConfigError(f"{label} contains control characters")
+
+
+def _sql_quote(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _load_extension(con: duckdb.DuckDBPyConnection, name: str) -> None:
+    try:
+        con.execute(f"LOAD {name}")
+    except duckdb.Error:
+        con.execute(f"INSTALL {name}")
+        con.execute(f"LOAD {name}")
+
+
+def _register_gcs_filesystem(con: duckdb.DuckDBPyConnection) -> None:
+    import gcsfs
+
+    con.register_filesystem(gcsfs.GCSFileSystem())
+
+
+def connect_ducklake(
+    catalog_target: str,
+    data_path: str,
+    *,
+    alias: str = CATALOG_ALIAS,
+) -> duckdb.DuckDBPyConnection:
+    """Open a DuckDB connection in UTC with the DuckLake catalog attached.
+
+    Sets ``DATA_INLINING_ROW_LIMIT 0`` so every write lands as Parquet under
+    ``data_path`` rather than inlining rows into the metadata database.
+    When ``data_path`` starts with ``gs://``, registers ``gcsfs.GCSFileSystem``
+    for IAM/ADC authentication without static HMAC keys.
+    """
+    cleaned_target = catalog_target.strip()
+    cleaned_data_path = data_path.strip()
+    if not cleaned_target:
+        raise CatalogConfigError("DuckLake catalog target must be non-empty")
+    if not cleaned_data_path:
+        raise CatalogConfigError("DuckLake data_path must be non-empty")
+    _check_no_control_chars(cleaned_target, "catalog target")
+    _check_no_control_chars(cleaned_data_path, "data_path")
+    if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", alias):
+        raise CatalogConfigError(f"invalid catalog alias: {alias!r}")
+
+    remote_pg = is_postgres_url(cleaned_target)
+    if remote_pg:
+        cleaned_target = validate_postgres_catalog_url(cleaned_target)
+
+    con = duckdb.connect()
+    try:
+        con.execute("SET TimeZone = 'UTC'")
+        _load_extension(con, "ducklake")
+        if remote_pg:
+            _load_extension(con, "postgres")
+            attach_uri = f"ducklake:postgres:{cleaned_target}"
+        else:
+            attach_uri = f"ducklake:{cleaned_target}"
+
+        if cleaned_data_path.startswith("gs://"):
+            _register_gcs_filesystem(con)
+
+        attach_sql = (
+            f"ATTACH {_sql_quote(attach_uri)} AS {alias} "
+            f"(DATA_PATH {_sql_quote(cleaned_data_path)}, DATA_INLINING_ROW_LIMIT 0)"
+        )
+        con.execute(attach_sql)
+    except Exception as exc:
+        con.close()
+        if isinstance(exc, CatalogConfigError):
+            raise
+        safe_target = redact_catalog_uri(cleaned_target)
+        raise RuntimeError(
+            f"Failed to attach DuckLake catalog {safe_target!r} at {cleaned_data_path!r}: "
+            f"{redact_catalog_uri(str(exc))}"
+        ) from None
+    return con
+
+
+def init_bronze_schema(
+    con: duckdb.DuckDBPyConnection,
+    *,
+    alias: str = CATALOG_ALIAS,
+) -> None:
+    """Idempotently create the Bronze schema and partitioned DuckLake tables."""
+    schema_ref = f"{alias}.{BRONZE_SCHEMA}"
+    dynamic_ref = f"{schema_ref}.dynamic_evse_snapshots"
+    static_ref = f"{schema_ref}.static_evse_snapshots"
+    manifest_ref = f"{schema_ref}.ingest_manifest"
+
+    con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema_ref}")
+    con.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {dynamic_ref} (
+            dt DATE NOT NULL,
+            slot_utc TIMESTAMPTZ NOT NULL,
+            source_object VARCHAR NOT NULL,
+            country_code VARCHAR,
+            party_id VARCHAR,
+            location_id VARCHAR NOT NULL,
+            evse_uid VARCHAR NOT NULL,
+            evse_id VARCHAR,
+            status VARCHAR,
+            evse_last_updated_utc TIMESTAMPTZ,
+            location_last_updated_utc TIMESTAMPTZ,
+            connector_count INTEGER NOT NULL,
+            has_tariff BOOLEAN NOT NULL,
+            tariffs_json VARCHAR
+        )
+        """
+    )
+    con.execute(f"ALTER TABLE {dynamic_ref} SET PARTITIONED BY (dt)")
+
+    con.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {static_ref} (
+            dt DATE NOT NULL,
+            slot_utc TIMESTAMPTZ NOT NULL,
+            source_object VARCHAR NOT NULL,
+            country_code VARCHAR,
+            party_id VARCHAR,
+            location_id VARCHAR NOT NULL,
+            publish BOOLEAN,
+            city_raw VARCHAR,
+            latitude DOUBLE,
+            longitude DOUBLE,
+            parking_type VARCHAR,
+            energy_mix_json VARCHAR,
+            evse_uid VARCHAR NOT NULL,
+            evse_id VARCHAR,
+            connector_count INTEGER NOT NULL,
+            connectors_json VARCHAR
+        )
+        """
+    )
+    con.execute(f"ALTER TABLE {static_ref} SET PARTITIONED BY (dt)")
+
+    con.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {manifest_ref} (
+            dt DATE NOT NULL,
+            feed VARCHAR NOT NULL,
+            slot_utc TIMESTAMPTZ NOT NULL,
+            source_object VARCHAR NOT NULL,
+            row_count BIGINT NOT NULL,
+            duplicate_evse_count BIGINT NOT NULL,
+            dropped_invalid_key_count BIGINT NOT NULL,
+            ingested_at_utc TIMESTAMPTZ NOT NULL
+        )
+        """
+    )
+    con.execute(f"ALTER TABLE {manifest_ref} SET PARTITIONED BY (dt)")
