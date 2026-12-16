@@ -5,7 +5,7 @@
 #   1. Create the GCP project and link a billing account.
 #   2. Create the budget: Alerts only, €5/month, thresholds 50/90/100% Actual plus
 #      100% Forecasted. In Scope, UNCHECK the Savings boxes so the budget tracks GROSS
-#      spend — otherwise trial credits mask it and no alert ever fires.
+#      spend, otherwise trial credits mask it and no alert ever fires.
 #   3. gcloud auth login
 #   4. gcloud components install beta -- needed for `gcloud beta monitoring channels`;
 #      there is no GA command group for notification channels yet.
@@ -37,7 +37,6 @@ gcloud services enable \
   run.googleapis.com \
   cloudscheduler.googleapis.com \
   storage.googleapis.com \
-  aiplatform.googleapis.com \
   artifactregistry.googleapis.com \
   cloudbuild.googleapis.com \
   secretmanager.googleapis.com \
@@ -76,7 +75,7 @@ fi
 
 # NOTE: storage role is bound to the BUCKET, not the project. Project-level binding
 # would grant access to every bucket ever created here.
-echo "==> IAM (chargewatch-run — least privilege)"
+echo "==> IAM (chargewatch-run: least privilege)"
 # objectCreator only: the logger can create a new object but can never overwrite or
 # delete an existing one. This is what makes "raw is immutable" (CLAUDE.md) hold at
 # the IAM layer, not just by convention.
@@ -86,10 +85,10 @@ gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
 
 # objectAdmin also allowed delete/overwrite; drop it now that objectCreator covers the
 # only permission the logger needs. Check before removing rather than swallowing the
-# remove's exit code — a swallowed failure here could as easily be a typo or a
+# remove's exit code: a swallowed failure here could as easily be a typo or a
 # permission problem as a genuinely absent binding.
 # `buckets get-iam-policy` is not a list command (confirmed via --help): its only flags
-# are the GCLOUD WIDE FLAGS (--flatten, --format, ...) — no --filter. Fetch the policy as
+# are the GCLOUD WIDE FLAGS (--flatten, --format, ...), with no --filter. Fetch the policy as
 # JSON and match role+member in python3 instead. The get-iam-policy call is its own
 # command substitution, so under set -e its failure (auth, wrong project) aborts the
 # script rather than being read as "absent".
@@ -114,10 +113,10 @@ else
   echo "    objectAdmin binding already absent, skipping"
 fi
 
-# No agent in the ingestion path (CLAUDE.md) — the logger never calls Vertex AI, so
+# No agent in the ingestion path (CLAUDE.md): the logger never calls Vertex AI, so
 # this project-level grant only widened the blast radius of a leaked identity. Drop it.
 # This is the only project-level IAM write in the script, so nothing earlier proves the
-# caller even has the permission — check first instead of masking remove's exit code,
+# caller even has the permission: check first instead of masking remove's exit code,
 # so a real failure (PERMISSION_DENIED, a typo) surfaces instead of being read as
 # "already absent".
 AIPLATFORM_BOUND="$(gcloud projects get-iam-policy "${PROJECT_ID}" \
@@ -149,7 +148,7 @@ fi
 
 echo "==> notification channel (email: ${ALERT_EMAIL})"
 # `channels` has no GA command group yet (checked: `gcloud monitoring channels --help`
-# fails, `gcloud beta monitoring channels --help` exists) — beta is the only option.
+# fails, `gcloud beta monitoring channels --help` exists), so beta is the only option.
 # Look up by the label gcloud itself indexes email channels on, so re-runs don't
 # create a duplicate.
 CHANNEL_NAME="$(gcloud beta monitoring channels list \
@@ -169,7 +168,7 @@ fi
 echo "==> alert policy: dead-man's switch"
 # `policies` does have a GA command group (checked: `gcloud monitoring policies --help`),
 # unlike `channels` above, so no alpha/beta fallback is needed here.
-# A metric-absence condition never fires for a series that has never reported at all —
+# A metric-absence condition never fires for a series that has never reported at all:
 # the policy is inert until the first successful write lands after deploy.sh runs. Do
 # not test it (e.g. by pausing the Scheduler job) before that first write has happened.
 # The `method="WriteObject"` label in dead-man.json was verified against real traffic
@@ -206,7 +205,5 @@ gcloud projects get-iam-policy "${PROJECT_ID}" \
   --format="table(bindings.role)"
 
 echo
-echo "Done. Smoke test:"
-echo "  curl -sSO https://electrokinisi.yme.gov.gr/public/static_files/GR.IDRO.dynamic.data.latest.json.zip"
-echo "  gcloud storage cp GR.IDRO.dynamic.data.latest.json.zip gs://${BUCKET}/smoke/"
-echo "  gcloud storage ls -l gs://${BUCKET}/smoke/"
+echo "Done. Next step: run scripts/deploy.sh, then verify passive writes with:"
+echo "  python3 tools/logger_health.py --days 1"

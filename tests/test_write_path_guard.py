@@ -18,14 +18,27 @@ SRC = ROOT / "src" / "chargewatch"
 
 ALLOWED_RUNTIME = {"fastapi", "uvicorn", "httpx", "google-cloud-storage", "pydantic-settings"}
 ALLOWED_DEV = {"pytest", "ruff"}
-FORBIDDEN_WORDS = ("neon", "duckdb", "psycopg", "polars", "ducklake", "sqlmesh")
+FORBIDDEN_WORDS = (
+    "neon",
+    "duckdb",
+    "psycopg",
+    "polars",
+    "ducklake",
+    "sqlmesh",
+    "chargewatch_lake",
+    "pyarrow",
+    "gcsfs",
+)
 FORBIDDEN_MODULES = {
     "asyncpg",
+    "chargewatch_lake",
     "duckdb",
     "ducklake",
+    "gcsfs",
     "polars",
     "psycopg",
     "psycopg2",
+    "pyarrow",
     "sqlalchemy",
     "sqlmesh",
 }

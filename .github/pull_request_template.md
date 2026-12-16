@@ -10,7 +10,7 @@
 
 <!-- Each command run in the worktree and its result, for example: `python3 scripts/verify_kit.py`: PASS -->
 
-- [ ] `uv run ruff check`, `uv run ruff format --check` and `uv run pytest` pass
+- [ ] `uv run --frozen ruff check`, `uv run --frozen ruff format --check` and `uv run --frozen --all-packages pytest` pass
 - [ ] `python3 scripts/verify_kit.py` prints `"result": "PASS"`
 - [ ] Nothing in the ingestion write path besides GCS; nothing under `raw/` is mutated
 - [ ] No secrets, `.env` files or service-account keys

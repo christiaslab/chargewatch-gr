@@ -1,8 +1,8 @@
 # Backlog
 
-Status: seeded 2026-12-05 from `docs/roadmap.md` in increment 5 of the warm-up arc (brief `tasks/kit-54-upgrade.json`), under decision 24. The owner confirmed the legend and the record-link rule on 2026-12-05 (decision 24).
+Status: updated 2026-12-16 (decision 24 governs the columns and record-link rule).
 
-`docs/roadmap.md` keeps the milestone order, checklists and definitions of done. This file does not restate them, and its row order is not a priority. A row links its brief under `tasks/` when one exists. A row without a brief links the record it comes from.
+`docs/roadmap.md` keeps the milestone order, checklists and definitions of done. This file does not restate them, and its row order is not a priority. A row links its active brief under `tasks/` when one exists, or the canonical record it comes from.
 
 ## Legend
 
@@ -16,7 +16,8 @@ Status: seeded 2026-12-05 from `docs/roadmap.md` in increment 5 of the warm-up a
 | Priority | P1 | Keeps the logger running, or is on the work order of decision 17. |
 | Priority | P2 | A medium finding of the readiness scan, or an open item of decisions 17 to 24. |
 | Priority | P3 | Everything else. |
-| Status | Running | In production. |
+| Status | Running | Live in production or dev. |
+| Status | Verified in dev | Implemented and proved against the dev environment. |
 | Status | Active | In progress on a branch. |
 | Status | Planned | In the roadmap or the work order, not started. |
 | Status | Open | Not yet planned. |
@@ -25,11 +26,12 @@ Status: seeded 2026-12-05 from `docs/roadmap.md` in increment 5 of the warm-up a
 
 | Item | Lane | Priority | Status | Record |
 |---|---|---|---|---|
-| Operator data-quality scorecard: the page | Product | P1 | Running | [scorecard-002-page-and-loader.json](../tasks/scorecard-002-page-and-loader.json) |
-| Separate dev cloud project | Infra | P1 | Running | [infra-001-dev-opentofu.json](../tasks/infra-001-dev-opentofu.json) |
-| M2: bronze lake | Product | P1 | Planned | [m2-002-bronze-lake.json](../tasks/m2-002-bronze-lake.json) |
-| M1: ingestion and alerting | Product | P1 | Running | [roadmap, M1](roadmap.md#m1-definition-of-done) |
-| M3: contracts | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |
+| M1: ingestion and alerting (closed, running unattended) | Product | P1 | Running | [roadmap, M1](roadmap.md#m1-definition-of-done) |
+| Operator data-quality scorecard (live on Streamlit Community Cloud) | Product | P1 | Running | [dashboard/README.md](../dashboard/README.md) |
+| Separate dev cloud project (OpenTofu + Neon dev) | Infra | P1 | Running | [infra/dev/main.tf](../infra/dev/main.tf) |
+| M2: Bronze / DuckLake batch loader (local CLI) | Product | P1 | Verified in dev | [specs/m2-bronze-lake.md](specs/m2-bronze-lake.md) |
+| M2 follow-up: Bronze Cloud Run Job (`Dockerfile.lake` + OpenTofu schedule + split `raw/layout`) | Product | P1 | Planned | [specs/m2-bronze-lake.md](specs/m2-bronze-lake.md#10-batch-compute-sizing-follow-up-increment) |
+| M3: contracts (Pydantic schemas + location-level publish parity) | Product | P2 | Planned | [roadmap, Order](roadmap.md#order) |
 | Transitions and gold marts | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |
 | Manual report | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |
 | M4: semantic layer | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |
@@ -38,13 +40,6 @@ Status: seeded 2026-12-05 from `docs/roadmap.md` in increment 5 of the warm-up a
 | Report agent | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |
 | M7: agent tracing and cost | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |
 | Launch | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |
-| Exposure findings: with the owner, outside the repository | Owner | P2 | Open | [scan, Exposure](audits/readiness-scan-2026-12.md#1-exposure) |
-| G5: confirm the required checks on `main` | Owner | P3 | Open | [scan, Guards](audits/readiness-scan-2026-12.md#2-guards-and-verification) |
-| R4: kit copies link to origin-only files | Docs | P2 | Open | [scan, Records](audits/readiness-scan-2026-12.md#3-record-consistency) |
-| R6: state whether M1 is closed | Owner | P3 | Open | [scan, Records](audits/readiness-scan-2026-12.md#3-record-consistency) |
-| R7: no record covers the dashboard host | Owner | P3 | Open | [scan, Records](audits/readiness-scan-2026-12.md#3-record-consistency) |
-| R8: rule when the data-rule test convention binds | Owner | P3 | Open | [scan, Records](audits/readiness-scan-2026-12.md#3-record-consistency) |
-| W3: dashes in frozen records or outside owned paths | Docs | P3 | Open | [scan, Wording](audits/readiness-scan-2026-12.md#4-public-wording) |
-| Kit: `policies/conform-review.md` section 8 links the absent `code-review-rules.md` (part of R4) | Guard | P3 | Open | [decision 25](decisions.md#25-arc-execution-one-control-room-subagents-in-worktrees) |
-| When the separate hardware arrives, and its isolation mode | Owner | P2 | Open | [decision 20](decisions.md#20-isolation-acknowledged-unguarded-for-now) |
-| Whether an unattended run may act on the dev cloud project | Owner | P2 | Open | [decision 23](decisions.md#23-infra-boundary) |
+| G5: add `verify` and `security` to GitHub ruleset `24646256` (`test` confirmed required 2026-12-16) | Owner | P3 | Open | [scan, Guards](audits/readiness-scan-2026-12.md#2-guards-and-verification) |
+| R4: kit copies link to origin-only files (noted in `AGENTS.md`; queued for upstream kit fix) | Docs | P2 | Open | [scan, Records](audits/readiness-scan-2026-12.md#3-record-consistency) |
+| Whether an unattended run may act on the dev cloud project (owner-initiated for now) | Owner | P2 | Open | [decision 23](decisions.md#23-infra-boundary) |

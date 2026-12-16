@@ -19,8 +19,10 @@ import re
 import statistics
 import subprocess
 import sys
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
+
+UTC = timezone.utc  # noqa: UP017 (runs on macOS system Python 3.9 via logger-check skill)
 
 EXPECTED_SCHEDULER_JOBS = (
     "chargewatch-logger-dynamic",
@@ -174,7 +176,7 @@ def analyze_dynamic_listing(
         outliers = [
             {"slot": slot.strftime("%Y-%m-%dT%H:%MZ"), "size": size}
             for slot, size in sorted(found_sizes.items())
-            if size < low_bound or size > high_bound
+            if size <= 0 or size < low_bound or size > high_bound
         ]
     else:
         size_min = None
@@ -211,7 +213,7 @@ def analyze_static_listing(
         r"/static/dt=(\d{4}-\d{2}-\d{2})/(\d{8}T\d{4}Z)\.json\.zip\s*$"
     )
 
-    found_days: dict[date, int] = {}
+    found_days: dict[date, list[int]] = {}
     for line in listing_text.splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("TOTAL:"):
@@ -230,7 +232,7 @@ def analyze_static_listing(
         if slot_dt.minute % 10 != 0 or slot_dt.date() != partition_day:
             continue
         if start_day <= partition_day <= end_day:
-            found_days[partition_day] = size_bytes
+            found_days.setdefault(partition_day, []).append(size_bytes)
 
     expected_days: list[date] = []
     cursor = start_day
@@ -239,18 +241,22 @@ def analyze_static_listing(
         cursor += timedelta(days=1)
 
     missing_days = [day.isoformat() for day in expected_days if day not in found_days]
+    duplicate_days = [
+        day.isoformat() for day, sizes in sorted(found_days.items()) if len(sizes) > 1
+    ]
 
     if found_days:
-        sizes = list(found_days.values())
-        size_min: int | None = min(sizes)
-        size_median: float | None = float(statistics.median(sizes))
-        size_max: int | None = max(sizes)
+        all_sizes = [size for sizes in found_days.values() for size in sizes]
+        size_min: int | None = min(all_sizes)
+        size_median: float | None = float(statistics.median(all_sizes))
+        size_max: int | None = max(all_sizes)
         low_bound = size_median * OUTLIER_LOW_RATIO
         high_bound = size_median * OUTLIER_HIGH_RATIO
         outliers = [
             {"day": day.isoformat(), "size": size}
-            for day, size in sorted(found_days.items())
-            if size < low_bound or size > high_bound
+            for day, sizes in sorted(found_days.items())
+            for size in sizes
+            if size <= 0 or size < low_bound or size > high_bound
         ]
     else:
         size_min = None
@@ -263,6 +269,8 @@ def analyze_static_listing(
         "found": len(found_days),
         "missing_count": len(missing_days),
         "missing_days": missing_days,
+        "duplicate_day_count": len(duplicate_days),
+        "duplicate_days": duplicate_days,
         "size_min": size_min,
         "size_median": size_median,
         "size_max": size_max,
@@ -298,6 +306,8 @@ def evaluate_health(
         issues.append(f"static archive missing {static['missing_count']} days")
     if int(static.get("outlier_count", 0)) > 0:
         issues.append(f"static archive has {static['outlier_count']} size outliers")
+    if int(static.get("duplicate_day_count", 0)) > 0:
+        issues.append(f"static archive has {static['duplicate_day_count']} duplicate days")
 
     return {
         "result": "PASS" if not issues else "FAIL",

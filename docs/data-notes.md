@@ -19,9 +19,9 @@ Both files are UTF-8 **with BOM**: parse with `utf-8-sig`.
 ## Format
 
 The payload is **OCPI** (Open Charge Point Interface), the EU standard: `country_code`,
-`party_id`, `evses[]`, `evse_id`, `status`, `connectors[]`. This matters strategically:
-the parser generalises to any AFIR-compliant National Access Point in the EU, not just
-Greece.
+`party_id`, `evses[]`, `evse_id`, `status`, `connectors[]`. Because other AFIR National
+Access Points in the EU also target OCPI, the core schema maps naturally to that standard,
+though only the Greek feed has been tested so far.
 
 Top level: `{"Locations": [...], "status": "ok", "statusDesc": "success"}`
 
@@ -69,7 +69,9 @@ Per operator (EVSE count, median age, p90 age):
 | BLK | 501 | 77.4 h | **8,793 h (366 d)** |
 | FRZ | 136 | 178.7 h | 6,866 h |
 
-PPC runs a genuine real-time feed. NRG, the second largest, has a two-day median.
+In this snapshot, PPC reports fresh per-record timestamps while NRG (the second largest
+operator) has a two-day median age. Note that fresh timestamps alone do not prove live
+status accuracy without comparing against consecutive snapshots (see Finding 2).
 
 ## Finding 2: some operators bulk-stamp `last_updated`
 
@@ -106,8 +108,8 @@ Observed energy prices: 0.41 / 0.42 / 0.43 / 0.45 / 0.50 / 0.54 / 0.56 €/kWh.
 | NRG, WAV, HEC, EMU, EVR, EVZ, FYS, 7X3 | PPC (0.3%), JLT (0.2%), BLK, LDL, ELE, OPM |
 
 Roughly half the market by connector count yields a national retail charging price
-series. Combined with ENTSO-E wholesale prices this gives a retail-vs-wholesale margin
-index that nobody currently publishes.
+series. Combined with ENTSO-E wholesale prices, this enables a retail-vs-wholesale margin
+index over Greece's public charging network.
 
 ## Finding 4: duplicate EVSEs with conflicting status
 
@@ -120,8 +122,9 @@ GR-PPC-E0000002033-2
   loc Scs42741-L | G304 AB Perissos | AVAILABLE | ts 2026-09-19   <- live
 ```
 
-Same charger, same name, two location ids: one was migrated and the old record was
-never removed. This is an entity-resolution problem the upstream registry has not solved.
+Same charger, same name, two location ids: likely a site migration where the older record
+was left behind, though the upstream cause is unverified. Downstream analytics must handle
+this entity-resolution defect explicitly.
 
 ## Finding 5: the static file adds the physical picture
 
@@ -149,8 +152,10 @@ DC share by operator, which is why uptime comparisons must be normalised:
 | BLK | 629 | 1.3% |
 | OPM / 7X3 / FYS | 172 | 0% |
 
-DC hardware fails materially more often than AC. Without this dimension, BLK looks
-unfairly good and HEC unfairly bad.
+Because DC fast-charging hardware has different reliability characteristics than AC
+chargers, uptime comparisons across operators should always be normalised by AC/DC mix.
+Without this dimension, heavily AC networks (such as BLK) and heavily DC networks (such as
+HEC) are not directly comparable.
 
 ## Finding 6: assorted defects the validator must catch
 

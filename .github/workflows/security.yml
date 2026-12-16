@@ -43,3 +43,4 @@ jobs:
           tests/test_guardrails.py
           tests/test_pr_secret_scan.py
           tests/test_logger_health.py
+          packages/lake/tests/test_catalog_security.py
