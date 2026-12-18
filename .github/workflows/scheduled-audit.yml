@@ -1,0 +1,133 @@
+name: Scheduled Audit
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      sync_issue:
+        description: "Sync the automated-audit issue (open/update on failure, close on recovery)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      verify_kit: ${{ steps.summary.outputs.verify_kit }}
+      secret_scan: ${{ steps.summary.outputs.secret_scan }}
+      lint: ${{ steps.summary.outputs.lint }}
+      format: ${{ steps.summary.outputs.format }}
+      pytest: ${{ steps.summary.outputs.pytest }}
+      dashboard: ${{ steps.summary.outputs.dashboard }}
+      overall: ${{ steps.summary.outputs.overall }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify kit
+        id: verify_kit
+        continue-on-error: true
+        run: python3 scripts/verify_kit.py
+
+      - name: Full repository secret scan
+        id: secret_scan
+        continue-on-error: true
+        run: python3 tools/pr_secret_scan.py --all
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install root and workspace dependencies
+        run: uv sync --frozen --all-packages
+
+      - name: Install dashboard dependencies
+        run: uv sync --frozen --project dashboard
+
+      - name: Lint
+        id: lint
+        continue-on-error: true
+        run: uv run --frozen --no-sync ruff check
+
+      - name: Format check
+        id: format
+        continue-on-error: true
+        run: uv run --frozen --no-sync ruff format --check
+
+      - name: Test suite
+        id: pytest
+        continue-on-error: true
+        run: uv run --frozen --no-sync pytest tests packages/lake/tests
+
+      - name: Dashboard test suite
+        id: dashboard
+        continue-on-error: true
+        run: uv run --frozen --no-sync --project dashboard pytest dashboard/tests
+
+      - name: Summarize audit results
+        id: summary
+        if: always()
+        env:
+          OUTCOME_VERIFY_KIT: ${{ steps.verify_kit.outcome }}
+          OUTCOME_SECRET_SCAN: ${{ steps.secret_scan.outcome }}
+          OUTCOME_LINT: ${{ steps.lint.outcome }}
+          OUTCOME_FORMAT: ${{ steps.format.outcome }}
+          OUTCOME_PYTEST: ${{ steps.pytest.outcome }}
+          OUTCOME_DASHBOARD: ${{ steps.dashboard.outcome }}
+        run: python3 tools/audit_issue_sync.py --summarize --export-only
+
+  notify:
+    needs: [audit]
+    if: >-
+      ${{ (success() || failure())
+      && github.ref == 'refs/heads/main'
+      && (github.event_name == 'schedule' || inputs.sync_issue == true) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sync automated-audit issue
+        env:
+          AUDIT_JOB_RESULT: ${{ needs.audit.result }}
+          AUDIT_VERIFY_KIT: ${{ needs.audit.outputs.verify_kit }}
+          AUDIT_SECRET_SCAN: ${{ needs.audit.outputs.secret_scan }}
+          AUDIT_LINT: ${{ needs.audit.outputs.lint }}
+          AUDIT_FORMAT: ${{ needs.audit.outputs.format }}
+          AUDIT_PYTEST: ${{ needs.audit.outputs.pytest }}
+          AUDIT_DASHBOARD: ${{ needs.audit.outputs.dashboard }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/audit_issue_sync.py --sync
+
+  enforce:
+    needs: [audit]
+    if: ${{ (success() || failure()) && needs.audit.outputs.overall != 'PASS' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Fail workflow when any audit check failed
+        run: |
+          echo "Scheduled audit failed. Inspect the audit job summary above."
+          exit 1
