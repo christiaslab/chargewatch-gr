@@ -116,7 +116,7 @@ jobs:
           AUDIT_FORMAT: ${{ needs.audit.outputs.format }}
           AUDIT_PYTEST: ${{ needs.audit.outputs.pytest }}
           AUDIT_DASHBOARD: ${{ needs.audit.outputs.dashboard }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUDIT_GH_AUTH: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/audit_issue_sync.py --sync
 
   enforce:

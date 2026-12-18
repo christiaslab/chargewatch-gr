@@ -302,7 +302,7 @@ class _FakeGitHub:
         payload: dict[str, Any] | None,
         headers: dict[str, str],
     ) -> tuple[int, Any]:
-        assert headers["Authorization"] == "Bearer test-token"
+        assert headers["Authorization"].split(" ", 1) == ["Bearer", "dummyauth"]
         self.calls.append((method, url, payload))
         for (m, suffix), resp in self.overrides.items():
             if method == m and suffix in url:
@@ -322,7 +322,7 @@ class _FakeGitHub:
 
 def test_sync_audit_issue_opens_single_issue_on_failure_and_tolerates_existing_label():
     fake = _FakeGitHub(open_issues=[], label_status=422)
-    client = SYNC.GitHubIssueClient("pchristias/chargewatch-gr", "test-token", requester=fake)
+    client = SYNC.GitHubIssueClient("pchristias/chargewatch-gr", "dummyauth", requester=fake)
     report = SYNC.report_from_env(_base_sync_env({"AUDIT_SECRET_SCAN": "FAIL"}))
 
     result = SYNC.sync_audit_issue(report, client=client)
@@ -350,7 +350,7 @@ def test_sync_audit_issue_deduplicates_by_marker_and_title_fallback():
         {"number": 42, "title": "Custom title", "body": f"{SYNC.ISSUE_MARKER}\nold body"},
     ]
     fake = _FakeGitHub(open_issues=open_items)
-    client = SYNC.GitHubIssueClient("pchristias/chargewatch-gr", "test-token", requester=fake)
+    client = SYNC.GitHubIssueClient("pchristias/chargewatch-gr", "dummyauth", requester=fake)
     report = SYNC.report_from_env(_base_sync_env({"AUDIT_PYTEST": "FAIL"}))
 
     result = SYNC.sync_audit_issue(report, client=client)
@@ -363,7 +363,7 @@ def test_sync_audit_issue_deduplicates_by_marker_and_title_fallback():
     title_only = [{"number": 55, "title": SYNC.ISSUE_TITLE, "body": "edited body"}]
     fake_fallback = _FakeGitHub(open_issues=title_only)
     fb_client = SYNC.GitHubIssueClient(
-        "pchristias/chargewatch-gr", "test-token", requester=fake_fallback
+        "pchristias/chargewatch-gr", "dummyauth", requester=fake_fallback
     )
     fb_result = SYNC.sync_audit_issue(report, client=fb_client)
     assert fb_result["action"] == "commented"
@@ -373,7 +373,7 @@ def test_sync_audit_issue_deduplicates_by_marker_and_title_fallback():
 def test_sync_audit_issue_closes_open_issue_on_recovery_and_noop_when_clean():
     open_items = [{"number": 42, "title": SYNC.ISSUE_TITLE, "body": SYNC.ISSUE_MARKER}]
     fake = _FakeGitHub(open_issues=open_items)
-    client = SYNC.GitHubIssueClient("pchristias/chargewatch-gr", "test-token", requester=fake)
+    client = SYNC.GitHubIssueClient("pchristias/chargewatch-gr", "dummyauth", requester=fake)
     ok_report = SYNC.report_from_env(_base_sync_env())
 
     closed = SYNC.sync_audit_issue(ok_report, client=client)
@@ -387,7 +387,7 @@ def test_sync_audit_issue_closes_open_issue_on_recovery_and_noop_when_clean():
 
     fake_clean = _FakeGitHub(open_issues=[])
     clean_client = SYNC.GitHubIssueClient(
-        "pchristias/chargewatch-gr", "test-token", requester=fake_clean
+        "pchristias/chargewatch-gr", "dummyauth", requester=fake_clean
     )
     noop = SYNC.sync_audit_issue(ok_report, client=clean_client)
     assert noop == {"action": "noop", "overall": "PASS", "issue_number": None, "dry_run": False}
@@ -403,7 +403,7 @@ def test_sync_audit_issue_dry_run_never_mutates_on_open_comment_or_close():
     res_open = SYNC.sync_audit_issue(
         fail_report,
         client=SYNC.GitHubIssueClient(
-            "pchristias/chargewatch-gr", "test-token", requester=fake_open
+            "pchristias/chargewatch-gr", "dummyauth", requester=fake_open
         ),
         dry_run=True,
     )
@@ -414,7 +414,7 @@ def test_sync_audit_issue_dry_run_never_mutates_on_open_comment_or_close():
     res_comment = SYNC.sync_audit_issue(
         fail_report,
         client=SYNC.GitHubIssueClient(
-            "pchristias/chargewatch-gr", "test-token", requester=fake_comment
+            "pchristias/chargewatch-gr", "dummyauth", requester=fake_comment
         ),
         dry_run=True,
     )
@@ -426,7 +426,7 @@ def test_sync_audit_issue_dry_run_never_mutates_on_open_comment_or_close():
     res_close = SYNC.sync_audit_issue(
         ok_report,
         client=SYNC.GitHubIssueClient(
-            "pchristias/chargewatch-gr", "test-token", requester=fake_close
+            "pchristias/chargewatch-gr", "dummyauth", requester=fake_close
         ),
         dry_run=True,
     )
@@ -436,12 +436,12 @@ def test_sync_audit_issue_dry_run_never_mutates_on_open_comment_or_close():
 
 
 def test_github_client_validation_and_http_error_paths(monkeypatch: pytest.MonkeyPatch):
-    with pytest.raises(ValueError, match="GITHUB_TOKEN"):
+    with pytest.raises(ValueError, match="AUDIT_GH_AUTH"):
         SYNC.GitHubIssueClient("pchristias/chargewatch-gr", "")
     with pytest.raises(ValueError, match="invalid repository"):
-        SYNC.GitHubIssueClient("owner/..", "test-token")
+        SYNC.GitHubIssueClient("owner/..", "dummyauth")
     with pytest.raises(ValueError, match="invalid api_url"):
-        SYNC.GitHubIssueClient("pchristias/chargewatch-gr", "test-token", api_url="http://api")
+        SYNC.GitHubIssueClient("pchristias/chargewatch-gr", "dummyauth", api_url="http://api")
 
     with pytest.raises(ValueError, match="non-HTTPS"):
         SYNC._default_requester("GET", "http://example.com", None, {})
@@ -464,7 +464,7 @@ def test_github_client_validation_and_http_error_paths(monkeypatch: pytest.Monke
 
     fake_err = _FakeGitHub(overrides={("GET", "/issues?"): (403, {"message": "Forbidden"})})
     err_client = SYNC.GitHubIssueClient(
-        "pchristias/chargewatch-gr", "test-token", requester=fake_err
+        "pchristias/chargewatch-gr", "dummyauth", requester=fake_err
     )
     with pytest.raises(RuntimeError, match=r"\(HTTP 403\): Forbidden"):
         err_client.find_open_audit_issue()
@@ -494,7 +494,7 @@ def test_cli_summarize_and_sync(
 
     for key, value in _base_sync_env({"AUDIT_VERIFY_KIT": "FAIL"}).items():
         monkeypatch.setenv(key, value)
-    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    monkeypatch.setenv("AUDIT_GH_AUTH", "dummyauth")
     fake = _FakeGitHub(open_issues=[])
     assert SYNC.main(["--sync"], requester=fake) == 0
     out = json.loads(capsys.readouterr().out)

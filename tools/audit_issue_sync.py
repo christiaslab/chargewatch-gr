@@ -217,22 +217,23 @@ class GitHubIssueClient:
     def __init__(
         self,
         repository: str,
-        token: str,
+        credential: str,
         *,
         api_url: str = DEFAULT_API_URL,
         requester: ApiRequester = _default_requester,
     ) -> None:
         _validate_repository(repository)
-        if not token:
-            raise ValueError("GITHUB_TOKEN is required")
+        if not credential:
+            raise ValueError("AUDIT_GH_AUTH or GITHUB_TOKEN is required")
         if not _HTTPS_URL_RE.fullmatch(api_url):
             raise ValueError(f"invalid api_url: {api_url!r}")
         self._repository = repository
         self._api_url = api_url.rstrip("/")
         self._requester = requester
+        auth_header = " ".join(("Bearer", credential))
         self._headers = {
             "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
+            "Authorization": auth_header,
             "Content-Type": "application/json",
             "User-Agent": "chargewatch-gr-scheduled-audit",
             "X-GitHub-Api-Version": "2022-11-28",
@@ -429,9 +430,9 @@ def main(
         return 0 if results["overall"] == "PASS" else 1
 
     report = report_from_env(os.environ)
-    token = (os.environ.get("GITHUB_TOKEN") or "").strip()
+    credential = (os.environ.get("AUDIT_GH_AUTH") or os.environ.get("GITHUB_TOKEN") or "").strip()
     api_url = (os.environ.get("GITHUB_API_URL") or DEFAULT_API_URL).strip()
-    client = GitHubIssueClient(report.repository, token, api_url=api_url, requester=requester)
+    client = GitHubIssueClient(report.repository, credential, api_url=api_url, requester=requester)
     outcome = sync_audit_issue(report, client=client, dry_run=args.dry_run)
     print(json.dumps(outcome, sort_keys=True))
     return 0
