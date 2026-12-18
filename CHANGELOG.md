@@ -1,0 +1,26 @@
+# Changelog
+
+Notable milestones shipped in ChargeWatch GR. Dates are UTC.
+
+## Unreleased
+
+- Unified repository agent guidance into `AGENTS.md` with `CLAUDE.md` importing `@AGENTS.md`.
+- Kept internal planning and operational logs outside the public repository; streamlined `CONTRIBUTING.md` and `SECURITY.md`.
+
+## 2026-12-18
+
+- **M2 Bronze Cloud Run Job (verified in dev):** Extracted canonical raw object layout into the stdlib-only `packages/raw-layout/` package (`chargewatch-raw-layout`), added `Dockerfile.lake` and `Dockerfile.lake.dockerignore`, added `--day yesterday|today` support, and provisioned the dev Artifact Registry, Cloud Run v2 Job (`chargewatch-bronze-loader`), and paused daily Cloud Scheduler trigger in `infra/dev/`. Verified on `2026-12-17` (`1,485,190` dynamic rows, `10,279` static rows, `4` Hive-partitioned Parquet files, idempotent skip on repeat run).
+
+## 2026-12-16
+
+- **M2 Bronze / DuckLake batch loader (verified in dev):** Added `packages/lake/` (`chargewatch-lake`) with pure OCPI `.json.zip` extraction, Neon Postgres + GCS DuckLake catalog wiring (`gcsfs` IAM/ADC with `cache_type="readahead"`), atomic daily Parquet loading (`bronze.dynamic_evse_snapshots`, `bronze.static_evse_snapshots`, `bronze.ingest_manifest`), monotonic day-replacement protection, and offline DuckLake tests. Verified across `2026-12-14` and `2026-12-15` in dev.
+- **Security and CI hardening:** Added credential-bearing URI detection to `tools/pr_secret_scan.py`, strict Neon credential redaction, logger write-path isolation guards, and read-only logger health checks (`tools/logger_health.py`).
+
+## 2026-12-13
+
+- **Dev infrastructure:** Provisioned isolated GCP dev project with OpenTofu (`infra/dev/`) and least-privilege IAM guards (`tests/test_infra_guard.py`).
+- **Operator data-quality scorecard:** Shipped the second live page on the Streamlit dashboard alongside the stale-status view (`dashboard/`), backed by a trimmed real capture fixture (`dashboard/tests/fixtures/`).
+
+## 2026-09-22
+
+- **M1 Production logger:** Deployed the Cloud Run service + Cloud Scheduler pipeline (`src/chargewatch/logger/`) capturing raw Μ.Υ.Φ.Α.Η. dynamic snapshots every 10 minutes and static files daily into immutable GCS storage with create-if-absent writes and a Cloud Monitoring absence alert.

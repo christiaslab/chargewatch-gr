@@ -7,7 +7,7 @@ description: Run read-only health and archive gap checks for the running product
 
 Read-only health, Cloud Scheduler, Cloud Run, and GCS archive gap check for the running production logger.
 
-- Doctrine: `docs/operations.md`
+- Doctrine: `docs/specs/m1-logger.md`
 - Script: `tools/logger_health.py`
 
 ## How to run
@@ -20,4 +20,4 @@ It must print `"result": "PASS"`. Exit code 1 means one or more health checks fa
 
 ## Boundary
 
-Strictly read-only. Never pauses Cloud Scheduler, never redeploys Cloud Run, and never mutates `raw/`. For interactive, owner-initiated runs only; never invoke in unattended runs (Decision #23).
+Strictly read-only. Never pauses Cloud Scheduler, never redeploys Cloud Run, and never mutates `raw/`. For interactive, owner-initiated runs only.
