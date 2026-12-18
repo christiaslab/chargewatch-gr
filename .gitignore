@@ -29,12 +29,16 @@ data/
 lifecycle.json
 runs/
 
-# Personal: never published
+# Personal and internal planning: never published
 LEARNINGS.md
-CLAUDE.local.md
+*.local.md
 private/
 HANDOFF*.md
 handoff*.md
+docs/BACKLOG.md
+docs/roadmap.md
+docs/operations.md
+docs/audits/
 
 # Editor session files
 .claude/worktrees/

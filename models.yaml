@@ -19,7 +19,7 @@ roles:
     max_output_tokens: 2048
 
   anomaly_investigator:
-    # Deferred to "Later" in docs/roadmap.md (decision #14); pinned for reproducibility.
+    # Deferred until multi-month transition history exists (decision #14); pinned for reproducibility.
     model: claude-sonnet-4-6
     temperature: 0.2
     max_output_tokens: 8192

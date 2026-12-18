@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "task_id": "repo-004-agents-md-and-m2-docs",
+  "goal": "Unify agent guidance into AGENTS.md, keep internal planning and operational docs outside public git, add public CHANGELOG.md, and streamline CONTRIBUTING.md and SECURITY.md.",
+  "owned_paths": [
+    ".claude/skills/logger-check/SKILL.md",
+    ".claude/skills/milestone-retro/SKILL.md",
+    ".github/ISSUE_TEMPLATE/feature_request.md",
+    ".gitignore",
+    "AGENTS.md",
+    "CHANGELOG.md",
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "README.md",
+    "SECURITY.md",
+    "docs/BACKLOG.md",
+    "docs/audits/readiness-scan-2026-12.md",
+    "docs/decisions.md",
+    "docs/operations.md",
+    "docs/roadmap.md",
+    "models.yaml",
+    "scripts/monitoring/dead-man.json",
+    "tasks/",
+    "tests/test_agent_text.py"
+  ],
+  "out_of_scope": [
+    "src/chargewatch/logger/, packages/, dashboard/, infra/dev/, Dockerfile, and Dockerfile.lake",
+    "all 29 digest-pinned PAES kit copies in adapters/KIT_NOTICE.md",
+    "M3 contracts spec or implementation"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/repo-004-agents-md-and-m2-docs.json",
+    "uv run --frozen --no-sync ruff check",
+    "uv run --frozen --no-sync ruff format --check",
+    "uv run --frozen --no-sync pytest",
+    "uv run --frozen --project dashboard pytest dashboard/tests",
+    "python3 tools/pr_secret_scan.py --all",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "Pull request URL updated via scripts/push_increment.py quoting every done_means command result.",
+  "note": "Removes internal planning, audit, operations, and personal process rulings from public git, adds public CHANGELOG.md, trims CONTRIBUTING.md and SECURITY.md, unifies AGENTS.md, and adds milestone-retro skill."
+}

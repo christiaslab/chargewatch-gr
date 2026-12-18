@@ -10,9 +10,9 @@ labels: enhancement
 
 ## Proposal
 
-## Milestone
+## Area
 
-<!-- Which milestone in docs/roadmap.md does this belong to? -->
+<!-- Which component does this affect (logger, lake, dashboard, docs)? -->
 
 ## Does it touch a locked choice or the ingestion path?
 
