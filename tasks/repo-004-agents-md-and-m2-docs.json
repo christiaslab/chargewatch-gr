@@ -38,5 +38,5 @@
     "python3 scripts/verify_kit.py"
   ],
   "hand_back": "Pull request URL updated via scripts/push_increment.py quoting every done_means command result.",
-  "note": "Moves internal planning, audit, operations, and personal process rulings to gitignored private/, adds public CHANGELOG.md, trims CONTRIBUTING.md and SECURITY.md, and unifies AGENTS.md."
+  "note": "Removes internal planning, audit, operations, and personal process rulings from public git, adds public CHANGELOG.md, trims CONTRIBUTING.md and SECURITY.md, unifies AGENTS.md, and adds milestone-retro skill."
 }
