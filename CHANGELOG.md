@@ -4,6 +4,7 @@ Notable milestones shipped in ChargeWatch GR. Dates are UTC.
 
 ## Unreleased
 
+- **Silver SCD-2 transitions (Increment A, verified in dev):** Added owner-approved `docs/specs/transitions-gold.md`, vectorised Polars day-clipped SCD-2 interval builder (`cw.silver.evse_status_intervals`), cleaned daily charge-point dimensions (`cw.silver.dim_charge_points`) with ELOT 743 Greek-to-Latin city normalisation, offline 13-region ELSTAT NUTS-2 assignment, and AC/DC power classification, M3 validation prerequisite gate, `cw.silver.silver_runs`, `chargewatch-lake silver`, and offline unit/DuckLake tests. Verified on `2026-12-17` (`1,464,397` Bronze matched rows compacted to `21,774` intervals, `67.25x` compression, `10,176` charge points, `11,582` transitions, `0` duration-accounting errors, `100%` ELSTAT coverage, idempotent on repeat run).
 - Consolidated M2/M3 validation and test hygiene: collapsed `validate_day` to single-pass temp staging over Bronze Parquet, extracted shared lake test helpers, archived completed task briefs, and updated public docs with M3 dev proof.
 
 ## 2026-12-18
