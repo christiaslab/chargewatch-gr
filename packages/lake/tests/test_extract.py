@@ -10,12 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from chargewatch.raw.layout import RawObject
 from chargewatch_lake.extract import (
     BronzeExtractError,
     extract_dynamic,
     extract_static,
 )
+from chargewatch_raw.layout import RawObject
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURES_DIR = REPO_ROOT / "dashboard" / "tests" / "fixtures"

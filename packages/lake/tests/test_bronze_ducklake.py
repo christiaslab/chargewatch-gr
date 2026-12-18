@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from chargewatch.raw.layout import MalformedObjectNameError, RawObject
 from chargewatch_lake.bronze import LocalRawStore, bronze_status, load_day
 from chargewatch_lake.catalog import (
     DYNAMIC_TABLE,
@@ -21,6 +20,7 @@ from chargewatch_lake.catalog import (
 )
 from chargewatch_lake.cli import main as cli_main
 from chargewatch_lake.extract import BronzeExtractError
+from chargewatch_raw.layout import MalformedObjectNameError, RawObject
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURES_DIR = REPO_ROOT / "dashboard" / "tests" / "fixtures"
@@ -279,3 +279,48 @@ def test_cli_init_load_and_status(tmp_path, monkeypatch, capsys):
     status_out = json.loads(capsys.readouterr().out.strip())
     assert status_out["event"] == "bronze_status"
     assert len(status_out["entries"]) == 2
+
+
+def test_cli_accepts_relative_yesterday_and_today(tmp_path, monkeypatch, capsys):
+    from datetime import timedelta
+
+    raw_root = tmp_path / "raw_store"
+    lake_dir = tmp_path / "lake"
+    catalog_file = tmp_path / "catalog.ducklake"
+
+    fixed_now = datetime(2026, 12, 16, 1, 5, tzinfo=UTC)
+    expected_yesterday = fixed_now.date() - timedelta(days=1)
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed_now if tz is None else fixed_now.astimezone(tz)
+
+    _write_raw(
+        raw_root,
+        RawObject("static", datetime(2026, 12, 15, 3, 0, tzinfo=UTC)).name,
+        _zip_fixture("static.json"),
+    )
+
+    monkeypatch.setattr("chargewatch_lake.cli.datetime", FixedDatetime)
+    monkeypatch.setenv("CHARGEWATCH_LOCAL_CATALOG_PATH", str(catalog_file))
+    monkeypatch.setenv("CHARGEWATCH_LAKE_DATA_PATH", str(lake_dir))
+    monkeypatch.delenv("CHARGEWATCH_NEON_CATALOG_URL", raising=False)
+    monkeypatch.delenv("CHARGEWATCH_NEON_SECRET_RESOURCE", raising=False)
+
+    assert (
+        cli_main(["load", "--day", "yesterday", "--feed", "static", "--raw-dir", str(raw_root)])
+        == 0
+    )
+    out = json.loads(capsys.readouterr().out.strip())
+    assert out["day"] == expected_yesterday.isoformat()
+    assert out["status"] == "loaded"
+
+    assert cli_main(["load", "--day", "today", "--feed", "static", "--raw-dir", str(raw_root)]) == 0
+    today_out = json.loads(capsys.readouterr().out.strip())
+    assert today_out["day"] == fixed_now.date().isoformat()
+    assert today_out["status"] == "skipped_empty"
+
+    with pytest.raises(SystemExit) as exc_info:
+        cli_main(["load", "--day", "not-a-date", "--raw-dir", str(raw_root)])
+    assert exc_info.value.code == 2

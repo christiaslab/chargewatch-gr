@@ -372,3 +372,25 @@ Post-smoke-test hardening landed in the consolidation PR (`chore/repo-003-m2-con
 - Hardened `bronze.py` with monotonic day-replacement protection (refusing partition shrinkage
   unless `--force`), `INSERT ... BY NAME`, guaranteed staging table cleanup on extraction errors,
   and distinct-day filtering in `bronze_status`.
+
+### Cloud Run Job packaging follow-up (2026-12-18)
+
+Implemented in `feat/m2-003-bronze-cloud-run-job` (`tasks/m2-003-bronze-cloud-run-job.json`):
+
+- Extracted canonical raw object layout into a stdlib-only workspace package
+  `packages/raw-layout/` (`chargewatch-raw-layout`, module `chargewatch_raw`). Both `chargewatch`
+  and `chargewatch-lake` depend on it, keeping `src/chargewatch/logger/` unchanged while removing
+  `chargewatch`, `fastapi`, `uvicorn`, and `httpx` from `chargewatch-lake`.
+- Extended `chargewatch-lake load --day` to accept `yesterday` and `today` (resolved in UTC) in
+  addition to ISO dates (`YYYY-MM-DD`).
+- Added `Dockerfile.lake` and `Dockerfile.lake.dockerignore` using
+  `uv sync --frozen --no-dev --package chargewatch-lake`, non-root user `app`, and build-time
+  DuckDB `ducklake` and `postgres` extension installation (requires Docker BuildKit, e.g.
+  `DOCKER_BUILDKIT=1 docker build -f Dockerfile.lake ...`, so the per-Dockerfile ignore file is
+  applied).
+- Added dev OpenTofu resources in `infra/dev/` for an Artifact Registry repository
+  (`chargewatch-lake`), a Cloud Run v2 Job (`chargewatch-bronze-loader`, `2` vCPU, `2Gi` RAM,
+  `600s` timeout, `chargewatch-lake` SA, `CHARGEWATCH_NEON_SECRET_RESOURCE`), job-scoped
+  `roles/run.invoker` for `chargewatch-scheduler`, and a paused-by-default UTC daily Cloud
+  Scheduler trigger (`chargewatch-bronze-daily`). Job and Scheduler creation is gated on a
+  non-empty `lake_image` variable so owner apply works cleanly before and after the first push.

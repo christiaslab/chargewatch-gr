@@ -1,0 +1,8 @@
+# Minimal Docker BuildKit context for Dockerfile.lake (excludes logger src/ and dashboard/).
+*
+!pyproject.toml
+!uv.lock
+!packages/raw-layout/
+!packages/lake/pyproject.toml
+!packages/lake/src/
+**/__pycache__/

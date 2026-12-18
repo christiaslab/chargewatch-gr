@@ -74,7 +74,12 @@ FORBIDDEN_PACKAGES = {
 
 @pytest.mark.parametrize(
     "pyproject",
-    ["pyproject.toml", "dashboard/pyproject.toml", "packages/lake/pyproject.toml"],
+    [
+        "pyproject.toml",
+        "dashboard/pyproject.toml",
+        "packages/lake/pyproject.toml",
+        "packages/raw-layout/pyproject.toml",
+    ],
 )
 def test_no_excluded_stack_dependency(pyproject):
     assert not _requirements(ROOT / pyproject) & FORBIDDEN_PACKAGES

@@ -1,7 +1,8 @@
-# Only pyproject.toml, uv.lock, workspace manifests and src/ reach the image.
+# Only pyproject.toml, uv.lock, workspace manifests, raw-layout and src/ reach the logger image.
 *
 !pyproject.toml
 !uv.lock
+!packages/raw-layout/
 !packages/lake/pyproject.toml
 !src/
 **/__pycache__/

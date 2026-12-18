@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
-from chargewatch.raw.layout import RawObject
+from chargewatch_raw.layout import RawObject
 
 __all__ = [
     "BronzeExtractError",

@@ -218,3 +218,52 @@ def test_no_em_or_en_dash_in_infra():
         content = path.read_text(encoding="utf-8")
         assert "\u2013" not in content, f"En dash found in {path}"
         assert "\u2014" not in content, f"Em dash found in {path}"
+
+
+def test_dev_bronze_cloud_run_job_and_scheduler_are_least_privilege():
+    dev_hcl = _dev_hcl()
+
+    repo_block = _extract_block(
+        dev_hcl, r'resource\s+"google_artifact_registry_repository"\s+"lake"\s*\{'
+    )
+    assert re.search(r'format\s*=\s*"DOCKER"', repo_block)
+
+    job_block = _extract_block(
+        dev_hcl, r'resource\s+"google_cloud_run_v2_job"\s+"bronze_loader"\s*\{'
+    )
+    assert "google_service_account.lake_batch.email" in job_block
+    assert "logger_run" not in job_block
+    assert "scheduler" not in job_block
+    assert '"CHARGEWATCH_RAW_BUCKET"' in job_block
+    assert '"CHARGEWATCH_LAKE_DATA_PATH"' in job_block
+    assert '"CHARGEWATCH_NEON_SECRET_RESOURCE"' in job_block
+    assert "CHARGEWATCH_NEON_CATALOG_URL" not in job_block
+    assert "google_secret_manager_secret.neon_catalog_url.id" in job_block
+    assert "google_storage_bucket.raw.name" in job_block
+    assert "google_storage_bucket.lake.name" in job_block
+    assert '"--day"' in job_block
+    assert '"yesterday"' in job_block
+
+    job_iam_blocks = _extract_all_blocks(
+        dev_hcl, r'resource\s+"google_cloud_run_v2_job_iam_member"\s+"[^"]+"\s*\{'
+    )
+    assert len(job_iam_blocks) == 1
+    job_iam = job_iam_blocks[0]
+    assert "google_cloud_run_v2_job.bronze_loader" in job_iam
+    assert "google_service_account.scheduler.email" in job_iam
+    assert '"roles/run.invoker"' in job_iam
+    assert "admin" not in job_iam.lower()
+
+    sched_block = _extract_block(
+        dev_hcl, r'resource\s+"google_cloud_scheduler_job"\s+"bronze_daily"\s*\{'
+    )
+    assert re.search(r'time_zone\s*=\s*"Etc/UTC"', sched_block)
+    assert "oauth_token" in sched_block
+    assert "google_service_account.scheduler.email" in sched_block
+    assert re.search(r"paused\s*=\s*var\.lake_schedule_paused", sched_block)
+
+    vars_hcl = _strip_hcl_comments((DEV_DIR / "variables.tf").read_text(encoding="utf-8"))
+    paused_var = _extract_block(vars_hcl, r'variable\s+"lake_schedule_paused"\s*\{')
+    assert re.search(r"default\s*=\s*true", paused_var)
+    image_var = _extract_block(vars_hcl, r'variable\s+"lake_image"\s*\{')
+    assert re.search(r'default\s*=\s*""', image_var)

@@ -14,9 +14,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT = ROOT / "pyproject.toml"
+RAW_LAYOUT_PYPROJECT = ROOT / "packages" / "raw-layout" / "pyproject.toml"
+RAW_LAYOUT_SRC = ROOT / "packages" / "raw-layout" / "src" / "chargewatch_raw"
 SRC = ROOT / "src" / "chargewatch"
 
-ALLOWED_RUNTIME = {"fastapi", "uvicorn", "httpx", "google-cloud-storage", "pydantic-settings"}
+ALLOWED_RUNTIME = {
+    "chargewatch-raw-layout",
+    "fastapi",
+    "uvicorn",
+    "httpx",
+    "google-cloud-storage",
+    "pydantic-settings",
+}
 ALLOWED_DEV = {"pytest", "ruff"}
 FORBIDDEN_WORDS = (
     "neon",
@@ -64,9 +73,12 @@ def _top_level_imports(path: Path) -> set[str]:
     return found
 
 
-def test_runtime_dependencies_are_exactly_the_five_allowed():
+def test_runtime_dependencies_are_exactly_the_allowed_set():
     declared = {_name(dep) for dep in _pyproject()["project"]["dependencies"]}
     assert declared == ALLOWED_RUNTIME
+
+    raw_pyproject = tomllib.loads(RAW_LAYOUT_PYPROJECT.read_text(encoding="utf-8"))
+    assert raw_pyproject["project"]["dependencies"] == []
 
 
 def test_dev_dependencies_are_exactly_pytest_and_ruff():
@@ -115,18 +127,77 @@ def test_dockerfile_installs_only_the_logger_package():
     allowed_negations = {
         "!pyproject.toml",
         "!uv.lock",
+        "!packages/raw-layout/",
         "!packages/lake/pyproject.toml",
         "!src/",
     }
     assert negations <= allowed_negations, negations - allowed_negations
 
 
+def test_dockerfile_lake_installs_only_lake_and_excludes_logger():
+    dockerfile = (ROOT / "Dockerfile.lake").read_text(encoding="utf-8")
+    sync_lines = [line.strip() for line in dockerfile.splitlines() if "uv sync" in line]
+    assert sync_lines, "Dockerfile.lake has no uv sync step"
+    for line in sync_lines:
+        tokens = shlex.split(line)
+        assert "--all-packages" not in tokens, line
+        pkg_values = [
+            tokens[i + 1] if i + 1 < len(tokens) else ""
+            for i, tok in enumerate(tokens)
+            if tok == "--package"
+        ]
+        assert pkg_values == ["chargewatch-lake"], line
+        assert not any(tok.startswith("--package=") for tok in tokens), line
+    for line in dockerfile.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("COPY "):
+            continue
+        tokens = shlex.split(stripped)[1:]
+        sources = [tok for tok in tokens[:-1] if not tok.startswith("--")]
+        for src in sources:
+            cleaned = src.removeprefix("./").rstrip("/")
+            assert cleaned not in {"", ".", "src", "dashboard"}, line
+            assert not cleaned.startswith(("src/", "dashboard/")), line
+    assert "USER app" in dockerfile
+    assert "INSTALL ducklake" in dockerfile
+    assert "INSTALL postgres" in dockerfile
+
+    lake_ignore = (ROOT / "Dockerfile.lake.dockerignore").read_text(encoding="utf-8")
+    lines = [line.strip() for line in lake_ignore.splitlines() if line.strip()]
+    assert "*" in lines
+    negations = {line for line in lines if line.startswith("!")}
+    allowed_lake_negations = {
+        "!pyproject.toml",
+        "!uv.lock",
+        "!packages/raw-layout/",
+        "!packages/lake/pyproject.toml",
+        "!packages/lake/src/",
+    }
+    assert negations <= allowed_lake_negations, negations - allowed_lake_negations
+
+
 def test_raw_layout_uses_stdlib_only():
-    layout_path = SRC / "raw" / "layout.py"
-    imports = _top_level_imports(layout_path)
-    assert imports <= sys.stdlib_module_names
-    tree = ast.parse(layout_path.read_text(encoding="utf-8"), filename=str(layout_path))
-    relative_imports = [
-        node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.level > 0
-    ]
-    assert relative_imports == []
+    modules = sorted(RAW_LAYOUT_SRC.rglob("*.py"))
+    assert modules, "no modules found under packages/raw-layout/src/chargewatch_raw"
+    for path in modules:
+        imports = _top_level_imports(path)
+        allowed = (
+            sys.stdlib_module_names
+            if path.name == "layout.py"
+            else (sys.stdlib_module_names | {"chargewatch_raw"})
+        )
+        assert imports <= allowed, f"{path.name}: {imports - allowed}"
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        relative_imports = [
+            node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.level > 0
+        ]
+        assert relative_imports == [], path.name
+
+    reexport_path = SRC / "raw" / "layout.py"
+    assert _top_level_imports(reexport_path) == {"chargewatch_raw"}
+
+    from chargewatch.raw import layout as logger_raw_layout
+    from chargewatch_raw import layout as shared_raw_layout
+
+    assert logger_raw_layout.RawObject is shared_raw_layout.RawObject
+    assert logger_raw_layout.object_name is shared_raw_layout.object_name

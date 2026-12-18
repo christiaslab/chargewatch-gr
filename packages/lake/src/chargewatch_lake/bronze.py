@@ -12,19 +12,19 @@ from typing import Any, Literal, Protocol
 import duckdb
 import pyarrow as pa
 
-from chargewatch.raw.layout import (
-    DEFAULT_PREFIX,
-    Feed,
-    RawObject,
-    iter_raw_objects,
-    listing_prefix,
-)
 from chargewatch_lake.catalog import BRONZE_SCHEMA, CATALOG_ALIAS
 from chargewatch_lake.extract import (
     DynamicEvseRow,
     StaticEvseRow,
     extract_dynamic,
     extract_static,
+)
+from chargewatch_raw.layout import (
+    DEFAULT_PREFIX,
+    Feed,
+    RawObject,
+    iter_raw_objects,
+    listing_prefix,
 )
 
 LoadStatus = Literal["loaded", "skipped_up_to_date", "skipped_empty"]
