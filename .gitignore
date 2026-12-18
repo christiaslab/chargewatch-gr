@@ -31,7 +31,7 @@ runs/
 
 # Personal and internal planning: never published
 LEARNINGS.md
-CLAUDE.local.md
+*.local.md
 private/
 HANDOFF*.md
 handoff*.md
