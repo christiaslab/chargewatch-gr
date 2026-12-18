@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import importlib.util
-import io
 import json
 import sys
-import zipfile
 from datetime import UTC, date, datetime
-from pathlib import Path
 
 import pytest
+from _helpers import REPO_ROOT, write_raw, zip_fixture, zip_json
 
 from chargewatch_lake.bronze import LocalRawStore, load_day
 from chargewatch_lake.catalog import (
@@ -27,9 +25,6 @@ from chargewatch_lake.contracts import ContractViolationError, DisjointFeedsCont
 from chargewatch_lake.validate import validate_day
 from chargewatch_raw.layout import RawObject
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-FIXTURES_DIR = REPO_ROOT / "dashboard" / "tests" / "fixtures"
-
 
 def _load_dashboard_snapshot_module():
     module_name = "_dashboard_snapshot_parity"
@@ -43,39 +38,18 @@ def _load_dashboard_snapshot_module():
     return module
 
 
-def _zip_json(payload: object, *, filename: str = "feed.json") -> bytes:
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(filename, json.dumps(payload).encode("utf-8-sig"))
-    return buf.getvalue()
-
-
-def _zip_fixture(name: str) -> bytes:
-    text = (FIXTURES_DIR / name).read_text(encoding="utf-8")
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(name, text.encode("utf-8-sig"))
-    return buf.getvalue()
-
-
-def _write_raw(raw_root: Path, obj_name: str, payload: bytes) -> None:
-    target = raw_root / obj_name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(payload)
-
-
 def test_real_fixture_m3_parity_with_dashboard_snapshot(tmp_path):
     raw_root = tmp_path / "raw"
     lake_dir = tmp_path / "lake"
     catalog = tmp_path / "catalog.ducklake"
     day = date(2026, 12, 6)
 
-    sta_bytes = _zip_fixture("static.json")
-    dyn_bytes = _zip_fixture("dynamic.json")
-    _write_raw(
+    sta_bytes = zip_fixture("static.json")
+    dyn_bytes = zip_fixture("dynamic.json")
+    write_raw(
         raw_root, RawObject("static", datetime(2026, 12, 6, 3, 0, tzinfo=UTC)).name, sta_bytes
     )
-    _write_raw(
+    write_raw(
         raw_root, RawObject("dynamic", datetime(2026, 12, 6, 6, 0, tzinfo=UTC)).name, dyn_bytes
     )
 
@@ -219,20 +193,20 @@ def test_publish_parity_zero_evse_conflicts_and_quarantine_idempotency(tmp_path)
         ]
     }
 
-    _write_raw(
+    write_raw(
         raw_root,
         RawObject("static", datetime(2026, 12, 10, 3, 0, tzinfo=UTC)).name,
-        _zip_json(static_payload),
+        zip_json(static_payload),
     )
-    _write_raw(
+    write_raw(
         raw_root,
         RawObject("dynamic", datetime(2026, 12, 10, 6, 0, tzinfo=UTC)).name,
-        _zip_json(dynamic_payload),
+        zip_json(dynamic_payload),
     )
-    _write_raw(
+    write_raw(
         raw_root,
         RawObject("dynamic", datetime(2026, 12, 10, 6, 10, tzinfo=UTC)).name,
-        _zip_json(dynamic_payload),
+        zip_json(dynamic_payload),
     )
 
     store = LocalRawStore(raw_root)
@@ -312,20 +286,20 @@ def test_tier1_fail_closed_missing_static_disjoint_and_empty_day(tmp_path):
     disjoint_static = {
         "Locations": [{"id": "S-LOC", "publish": True, "evses": [{"uid": "E1", "connectors": []}]}]
     }
-    _write_raw(
+    write_raw(
         raw_root,
         RawObject("dynamic", datetime(2026, 12, 11, 6, 0, tzinfo=UTC)).name,
-        _zip_json(dyn_only),
+        zip_json(dyn_only),
     )
-    _write_raw(
+    write_raw(
         raw_root,
         RawObject("dynamic", datetime(2026, 12, 12, 6, 0, tzinfo=UTC)).name,
-        _zip_json(dyn_only),
+        zip_json(dyn_only),
     )
-    _write_raw(
+    write_raw(
         raw_root,
         RawObject("static", datetime(2026, 12, 12, 3, 0, tzinfo=UTC)).name,
-        _zip_json(disjoint_static),
+        zip_json(disjoint_static),
     )
 
     store = LocalRawStore(raw_root)
@@ -345,6 +319,13 @@ def test_tier1_fail_closed_missing_static_disjoint_and_empty_day(tmp_path):
 
         empty = validate_day(con, empty_day, raw_store=store)
         assert empty.status == "skipped_empty"
+        temp_tables = {
+            row[0]
+            for row in con.execute(
+                "SELECT table_name FROM duckdb_tables() WHERE temporary = true"
+            ).fetchall()
+        }
+        assert not (temp_tables & {"_val_dyn_distinct", "_val_static_loc", "_val_static_evse"})
     finally:
         con.close()
 
@@ -354,15 +335,15 @@ def test_cli_validate_passes_and_fails_closed_on_drift(tmp_path, monkeypatch, ca
     lake_dir = tmp_path / "lake"
     catalog = tmp_path / "catalog.ducklake"
 
-    _write_raw(
+    write_raw(
         raw_root,
         RawObject("static", datetime(2026, 12, 6, 3, 0, tzinfo=UTC)).name,
-        _zip_fixture("static.json"),
+        zip_fixture("static.json"),
     )
-    _write_raw(
+    write_raw(
         raw_root,
         RawObject("dynamic", datetime(2026, 12, 6, 6, 0, tzinfo=UTC)).name,
-        _zip_fixture("dynamic.json"),
+        zip_fixture("dynamic.json"),
     )
 
     monkeypatch.setenv("CHARGEWATCH_LOCAL_CATALOG_PATH", str(catalog))
@@ -384,10 +365,10 @@ def test_cli_validate_passes_and_fails_closed_on_drift(tmp_path, monkeypatch, ca
 
     # Inject a drifted raw dynamic snapshot to prove CLI exits 1 on Tier 1 drift.
     drifted = {"Locations": [{"id": "L1", "charge_points": []}]}
-    _write_raw(
+    write_raw(
         raw_root,
         RawObject("dynamic", datetime(2026, 12, 6, 6, 10, tzinfo=UTC)).name,
-        _zip_json(drifted),
+        zip_json(drifted),
     )
     assert cli_main(["validate", "--day", "2026-12-06", "--raw-dir", str(raw_root)]) == 1
     err = json.loads(capsys.readouterr().err.strip())

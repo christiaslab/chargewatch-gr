@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import io
 import json
-import zipfile
 from datetime import UTC, date, datetime
-from pathlib import Path
 
 import pytest
+from _helpers import write_raw, zip_fixture
 
 from chargewatch_lake.bronze import LocalRawStore, bronze_status, load_day
 from chargewatch_lake.catalog import (
@@ -22,23 +20,6 @@ from chargewatch_lake.cli import main as cli_main
 from chargewatch_lake.extract import BronzeExtractError
 from chargewatch_raw.layout import MalformedObjectNameError, RawObject
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-FIXTURES_DIR = REPO_ROOT / "dashboard" / "tests" / "fixtures"
-
-
-def _zip_fixture(name: str) -> bytes:
-    text = (FIXTURES_DIR / name).read_text(encoding="utf-8")
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(name, text.encode("utf-8-sig"))
-    return buf.getvalue()
-
-
-def _write_raw(raw_root: Path, obj_name: str, payload: bytes) -> None:
-    target = raw_root / obj_name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(payload)
-
 
 def test_ducklake_end_to_end_idempotency_and_partial_day_reload(tmp_path):
     raw_root = tmp_path / "raw_store"
@@ -46,15 +27,15 @@ def test_ducklake_end_to_end_idempotency_and_partial_day_reload(tmp_path):
     catalog_file = tmp_path / "catalog.ducklake"
     day = date(2026, 12, 6)
 
-    dyn_bytes = _zip_fixture("dynamic.json")
-    sta_bytes = _zip_fixture("static.json")
+    dyn_bytes = zip_fixture("dynamic.json")
+    sta_bytes = zip_fixture("static.json")
 
     sta_obj = RawObject(feed="static", slot=datetime(2026, 12, 6, 3, 0, tzinfo=UTC))
     dyn_obj_1 = RawObject(feed="dynamic", slot=datetime(2026, 12, 6, 6, 0, tzinfo=UTC))
-    _write_raw(raw_root, sta_obj.name, sta_bytes)
-    _write_raw(raw_root, dyn_obj_1.name, dyn_bytes)
+    write_raw(raw_root, sta_obj.name, sta_bytes)
+    write_raw(raw_root, dyn_obj_1.name, dyn_bytes)
     # Smoke object must be skipped cleanly.
-    _write_raw(raw_root, "raw/smoke/GR.IDRO.dynamic.data.latest.json.zip", b"not-a-slot")
+    write_raw(raw_root, "raw/smoke/GR.IDRO.dynamic.data.latest.json.zip", b"not-a-slot")
 
     store = LocalRawStore(raw_root)
     con = connect_ducklake(str(catalog_file), str(lake_dir))
@@ -99,7 +80,7 @@ def test_ducklake_end_to_end_idempotency_and_partial_day_reload(tmp_path):
 
         # Partial-day reload: adding a second 10-minute slot reloads automatically.
         dyn_obj_2 = RawObject(feed="dynamic", slot=datetime(2026, 12, 6, 6, 10, tzinfo=UTC))
-        _write_raw(raw_root, dyn_obj_2.name, dyn_bytes)
+        write_raw(raw_root, dyn_obj_2.name, dyn_bytes)
         dyn_reload = load_day(con, store, "dynamic", day)
         assert dyn_reload.status == "loaded"
         assert dyn_reload.objects_processed == 2
@@ -124,14 +105,14 @@ def test_multi_day_isolation_and_empty_day_skip(tmp_path):
     raw_root = tmp_path / "raw_store"
     lake_dir = tmp_path / "lake"
     catalog_file = tmp_path / "catalog.ducklake"
-    dyn_bytes = _zip_fixture("dynamic.json")
+    dyn_bytes = zip_fixture("dynamic.json")
 
     day1 = date(2026, 12, 6)
     day2 = date(2026, 12, 7)
     obj1 = RawObject("dynamic", datetime(2026, 12, 6, 6, 0, tzinfo=UTC))
     obj2 = RawObject("dynamic", datetime(2026, 12, 7, 6, 0, tzinfo=UTC))
-    _write_raw(raw_root, obj1.name, dyn_bytes)
-    _write_raw(raw_root, obj2.name, dyn_bytes)
+    write_raw(raw_root, obj1.name, dyn_bytes)
+    write_raw(raw_root, obj2.name, dyn_bytes)
 
     store = LocalRawStore(raw_root)
     con = connect_ducklake(str(catalog_file), str(lake_dir))
@@ -159,10 +140,10 @@ def test_malformed_object_and_corrupt_zip_do_not_corrupt_existing_day(tmp_path):
     lake_dir = tmp_path / "lake"
     catalog_file = tmp_path / "catalog.ducklake"
     day = date(2026, 12, 6)
-    dyn_bytes = _zip_fixture("dynamic.json")
+    dyn_bytes = zip_fixture("dynamic.json")
 
     good_obj = RawObject("dynamic", datetime(2026, 12, 6, 6, 0, tzinfo=UTC))
-    _write_raw(raw_root, good_obj.name, dyn_bytes)
+    write_raw(raw_root, good_obj.name, dyn_bytes)
 
     store = LocalRawStore(raw_root)
     con = connect_ducklake(str(catalog_file), str(lake_dir))
@@ -172,7 +153,7 @@ def test_malformed_object_and_corrupt_zip_do_not_corrupt_existing_day(tmp_path):
 
         # Malformed name under raw/dynamic/ raises before any catalog mutation.
         bad_name = "raw/dynamic/dt=2026-12-06/not-a-valid-slot.json.zip"
-        _write_raw(raw_root, bad_name, b"junk")
+        write_raw(raw_root, bad_name, b"junk")
         with pytest.raises(MalformedObjectNameError):
             load_day(con, store, "dynamic", day)
         assert (
@@ -183,7 +164,7 @@ def test_malformed_object_and_corrupt_zip_do_not_corrupt_existing_day(tmp_path):
         # Corrupt zip on a second valid slot aborts before DuckLake transaction commits
         # and cleans up temporary staging tables on the shared connection.
         corrupt_obj = RawObject("dynamic", datetime(2026, 12, 6, 6, 10, tzinfo=UTC))
-        _write_raw(raw_root, corrupt_obj.name, b"corrupt zip bytes")
+        write_raw(raw_root, corrupt_obj.name, b"corrupt zip bytes")
         with pytest.raises(BronzeExtractError):
             load_day(con, store, "dynamic", day)
         assert (
@@ -205,16 +186,16 @@ def test_load_day_refuses_shrinkage_unless_forced_and_status_respects_distinct_d
     raw_root = tmp_path / "raw_store"
     lake_dir = tmp_path / "lake"
     catalog_file = tmp_path / "catalog.ducklake"
-    dyn_bytes = _zip_fixture("dynamic.json")
+    dyn_bytes = zip_fixture("dynamic.json")
 
     day1 = date(2026, 12, 6)
     day2 = date(2026, 12, 7)
     slot_a = RawObject("dynamic", datetime(2026, 12, 6, 6, 0, tzinfo=UTC))
     slot_b = RawObject("dynamic", datetime(2026, 12, 6, 6, 10, tzinfo=UTC))
     slot_c = RawObject("dynamic", datetime(2026, 12, 7, 6, 0, tzinfo=UTC))
-    _write_raw(raw_root, slot_a.name, dyn_bytes)
-    _write_raw(raw_root, slot_b.name, dyn_bytes)
-    _write_raw(raw_root, slot_c.name, dyn_bytes)
+    write_raw(raw_root, slot_a.name, dyn_bytes)
+    write_raw(raw_root, slot_b.name, dyn_bytes)
+    write_raw(raw_root, slot_c.name, dyn_bytes)
 
     store = LocalRawStore(raw_root)
     con = connect_ducklake(str(catalog_file), str(lake_dir))
@@ -250,15 +231,15 @@ def test_cli_init_load_and_status(tmp_path, monkeypatch, capsys):
     lake_dir = tmp_path / "lake"
     catalog_file = tmp_path / "catalog.ducklake"
 
-    _write_raw(
+    write_raw(
         raw_root,
         RawObject("static", datetime(2026, 12, 6, 3, 0, tzinfo=UTC)).name,
-        _zip_fixture("static.json"),
+        zip_fixture("static.json"),
     )
-    _write_raw(
+    write_raw(
         raw_root,
         RawObject("dynamic", datetime(2026, 12, 6, 6, 0, tzinfo=UTC)).name,
-        _zip_fixture("dynamic.json"),
+        zip_fixture("dynamic.json"),
     )
 
     monkeypatch.setenv("CHARGEWATCH_LOCAL_CATALOG_PATH", str(catalog_file))
@@ -296,10 +277,10 @@ def test_cli_accepts_relative_yesterday_and_today(tmp_path, monkeypatch, capsys)
         def now(cls, tz=None):
             return fixed_now if tz is None else fixed_now.astimezone(tz)
 
-    _write_raw(
+    write_raw(
         raw_root,
         RawObject("static", datetime(2026, 12, 15, 3, 0, tzinfo=UTC)).name,
-        _zip_fixture("static.json"),
+        zip_fixture("static.json"),
     )
 
     monkeypatch.setattr("chargewatch_lake.cli.datetime", FixedDatetime)

@@ -19,6 +19,7 @@ Domain terms for chargewatch-gr. Code, docs and reviews use these names.
 - **Slot**: the UTC ten-minute boundary a logger run belongs to; it names the raw object.
 - **Raw archive**: `gs://chargewatch-raw-gr/raw/`, the files exactly as served, never changed.
 - **Source object**: canonical relative object path inside the raw bucket (`raw/<feed>/dt=YYYY-MM-DD/YYYYMMDDTHHMMZ.json.zip`).
-- **Bronze**: daily structured Parquet tables in DuckLake (`bronze.dynamic_evse_snapshots`, `bronze.static_evse_snapshots`, `bronze.ingest_manifest`), recomputable from the raw archive and feeding M3 contracts and Silver transitions.
+- **Bronze**: daily structured Parquet tables in DuckLake (`bronze.dynamic_evse_snapshots`, `bronze.static_evse_snapshots`, `bronze.static_locations`, `bronze.ingest_manifest`), recomputable from the raw archive and feeding M3 contracts and Silver transitions.
+- **Quarantine**: daily DuckLake tables (`quarantine.unmatched_charge_points`, `quarantine.contract_violations`, `quarantine.validation_runs`) recording outer-join orphans, Tier 2 contract defects, and per-day M3 validation summaries without dropping records silently.
 - **Ingest manifest**: `bronze.ingest_manifest`, recording one row per loaded `(feed, slot_utc)` source object with row, duplicate, and dropped-key counts for idempotency.
 - **Silver**: downstream SCD-2 state-transition intervals and cleaned dimensions built from validated Bronze snapshots.

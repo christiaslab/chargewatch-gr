@@ -4,11 +4,12 @@ Notable milestones shipped in ChargeWatch GR. Dates are UTC.
 
 ## Unreleased
 
-- Unified repository agent guidance into `AGENTS.md` with `CLAUDE.md` importing `@AGENTS.md`.
-- Kept internal planning and operational logs outside the public repository; streamlined `CONTRIBUTING.md` and `SECURITY.md`.
+- Consolidated M2/M3 validation and test hygiene: collapsed `validate_day` to single-pass temp staging over Bronze Parquet, extracted shared lake test helpers, archived completed task briefs, and updated public docs with M3 dev proof.
 
 ## 2026-12-18
 
+- **M3 Contracts and quarantine (verified in dev):** Added `cw.bronze.static_locations` (any-false-wins publish parity), two-tier Pydantic v2 raw envelope and entity contracts, atomic DuckLake `cw.quarantine.*` tables (`unmatched_charge_points`, `contract_violations`, `validation_runs`), `chargewatch-lake validate`, and real-fixture parity tests against `dashboard/snapshot.py`. Verified on `2026-12-17` (`4,398` static locations, `39` unpublished, `10,176` published charge points, `80` `dynamic_only` orphans quarantined, `0` contract violations, identical counts on repeat run).
+- **Public repository hygiene:** Unified repository agent guidance into `AGENTS.md` with `CLAUDE.md` importing `@AGENTS.md`; kept internal planning and operational logs outside the public repository; streamlined `CONTRIBUTING.md` and `SECURITY.md`.
 - **M2 Bronze Cloud Run Job (verified in dev):** Extracted canonical raw object layout into the stdlib-only `packages/raw-layout/` package (`chargewatch-raw-layout`), added `Dockerfile.lake` and `Dockerfile.lake.dockerignore`, added `--day yesterday|today` support, and provisioned the dev Artifact Registry, Cloud Run v2 Job (`chargewatch-bronze-loader`), and paused daily Cloud Scheduler trigger in `infra/dev/`. Verified on `2026-12-17` (`1,485,190` dynamic rows, `10,279` static rows, `4` Hive-partitioned Parquet files, idempotent skip on repeat run).
 
 ## 2026-12-16

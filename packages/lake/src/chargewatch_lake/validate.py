@@ -292,239 +292,12 @@ def validate_day(
         f"SELECT MAX(slot_utc) FROM {sta_loc_ref} WHERE dt = ?",
         [day],
     )[0]
-    dynamic_row_count = int(
-        _fetch_one(con, f"SELECT COUNT(*) FROM {dyn_ref} WHERE dt = ?", [day])[0]
-    )
 
     validated_at = datetime.now(UTC)
 
-    if static_slot is None and dynamic_row_count == 0:
-        empty_result = DayValidationResult(
-            day=day,
-            status="skipped_empty",
-            static_locations_total=0,
-            static_unpublished_locations=0,
-            static_publish_conflicts=0,
-            dynamic_published_charge_points=0,
-            dynamic_only_count=0,
-            static_only_count=0,
-            violation_count=0,
-            bronze_duplicate_evse_count=0,
-            bronze_dropped_key_count=0,
-            duration_ms=int((time.monotonic() - started) * 1000),
-        )
-        _write_quarantine_partition(
-            con,
-            day=day,
-            unmatched_arrow=_unmatched_to_arrow(day, (), validated_at),
-            violations_arrow=_violations_to_arrow(day, (), validated_at),
-            run_arrow=_run_to_arrow(empty_result, validated_at),
-            alias=alias,
-        )
-        return empty_result
-
-    if static_slot is None and dynamic_row_count > 0:
-        raise ContractViolationError(
-            f"bronze.static_locations has no rows for {day.isoformat()} while "
-            f"{dynamic_row_count} dynamic rows exist; load static first"
-        )
-
-    if dynamic_row_count > 0:
-        overlap = int(
-            _fetch_one(
-                con,
-                f"""
-                SELECT COUNT(DISTINCT d.location_id)
-                FROM {dyn_ref} d
-                INNER JOIN {sta_loc_ref} s
-                    ON d.location_id = s.location_id
-                WHERE d.dt = ? AND s.dt = ? AND s.slot_utc = ?
-                """,
-                [day, day, static_slot],
-            )[0]
-        )
-        if overlap == 0:
-            raise DisjointFeedsContractError(
-                f"dynamic and static feeds share zero location_id values for {day.isoformat()}"
-            )
-
-    loc_totals = _fetch_one(
-        con,
+    con.execute(
         f"""
-        SELECT
-            COUNT(*),
-            COALESCE(SUM(CASE WHEN publish IS FALSE THEN 1 ELSE 0 END), 0),
-            COALESCE(SUM(CASE WHEN publish_conflict THEN 1 ELSE 0 END), 0)
-        FROM {sta_loc_ref}
-        WHERE dt = ? AND slot_utc = ?
-        """,
-        [day, static_slot],
-    )
-    static_locations_total = int(loc_totals[0])
-    static_unpublished_locations = int(loc_totals[1])
-    static_publish_conflicts = int(loc_totals[2])
-
-    dynamic_published_charge_points = int(
-        _fetch_one(
-            con,
-            f"""
-            WITH latest_loc AS (
-                SELECT location_id, publish
-                FROM {sta_loc_ref}
-                WHERE dt = ? AND slot_utc = ?
-            ),
-            latest_evse AS (
-                SELECT e.location_id, e.evse_uid
-                FROM {sta_evse_ref} e
-                INNER JOIN latest_loc l ON e.location_id = l.location_id
-                WHERE e.dt = ? AND e.slot_utc = ? AND l.publish IS NOT FALSE
-            ),
-            dyn_points AS (
-                SELECT DISTINCT location_id, evse_uid
-                FROM {dyn_ref}
-                WHERE dt = ?
-            )
-            SELECT COUNT(*)
-            FROM dyn_points d
-            INNER JOIN latest_evse s
-                ON d.location_id = s.location_id AND d.evse_uid = s.evse_uid
-            """,
-            [day, static_slot, day, static_slot, day],
-        )[0]
-    )
-
-    unmatched_rows = con.execute(
-        f"""
-        WITH latest_loc AS (
-            SELECT location_id, party_id, publish, evse_count, slot_utc
-            FROM {sta_loc_ref}
-            WHERE dt = ? AND slot_utc = ?
-        ),
-        latest_evse AS (
-            SELECT e.location_id, e.evse_uid, e.party_id, e.slot_utc
-            FROM {sta_evse_ref} e
-            INNER JOIN latest_loc l ON e.location_id = l.location_id
-            WHERE e.dt = ? AND e.slot_utc = ? AND l.publish IS NOT FALSE
-        ),
-        dyn_agg AS (
-            SELECT
-                location_id,
-                evse_uid,
-                ANY_VALUE(party_id) AS party_id,
-                MIN(slot_utc) AS first_slot_utc,
-                MAX(slot_utc) AS last_slot_utc,
-                CAST(COUNT(DISTINCT slot_utc) AS INTEGER) AS slot_count
-            FROM {dyn_ref}
-            WHERE dt = ?
-            GROUP BY location_id, evse_uid
-        ),
-        dyn_locs AS (
-            SELECT DISTINCT location_id FROM dyn_agg
-        )
-        SELECT
-            'dynamic_only' AS side,
-            CASE
-                WHEN l.location_id IS NULL THEN 'dynamic_only_location'
-                ELSE 'dynamic_only_evse'
-            END AS reason,
-            d.location_id,
-            d.evse_uid,
-            d.party_id,
-            d.first_slot_utc,
-            d.last_slot_utc,
-            d.slot_count
-        FROM dyn_agg d
-        LEFT JOIN latest_loc l ON d.location_id = l.location_id
-        LEFT JOIN latest_evse s
-            ON d.location_id = s.location_id AND d.evse_uid = s.evse_uid
-        WHERE COALESCE(l.publish, TRUE) IS NOT FALSE
-          AND s.evse_uid IS NULL
-
-        UNION ALL
-
-        SELECT
-            'static_only' AS side,
-            'static_only_evse' AS reason,
-            s.location_id,
-            s.evse_uid,
-            s.party_id,
-            s.slot_utc AS first_slot_utc,
-            s.slot_utc AS last_slot_utc,
-            1 AS slot_count
-        FROM latest_evse s
-        LEFT JOIN dyn_agg d
-            ON s.location_id = d.location_id AND s.evse_uid = d.evse_uid
-        WHERE d.evse_uid IS NULL
-
-        UNION ALL
-
-        SELECT
-            'static_only' AS side,
-            'static_only_location_no_evses' AS reason,
-            l.location_id,
-            NULL AS evse_uid,
-            l.party_id,
-            l.slot_utc AS first_slot_utc,
-            l.slot_utc AS last_slot_utc,
-            1 AS slot_count
-        FROM latest_loc l
-        LEFT JOIN dyn_locs dl ON l.location_id = dl.location_id
-        WHERE l.publish IS NOT FALSE
-          AND l.evse_count = 0
-          AND dl.location_id IS NULL
-
-        ORDER BY side, reason, location_id, evse_uid
-        """,
-        [day, static_slot, day, static_slot, day],
-    ).fetchall()
-
-    violations: list[ViolationRecord] = []
-
-    static_loc_rows = con.execute(
-        f"""
-        SELECT location_id, party_id, publish, publish_conflict, latitude, longitude
-        FROM {sta_loc_ref}
-        WHERE dt = ? AND slot_utc = ?
-        """,
-        [day, static_slot],
-    ).fetchall()
-    for row in static_loc_rows:
-        violations.extend(
-            check_static_location(
-                {
-                    "location_id": row[0],
-                    "party_id": row[1],
-                    "publish": row[2],
-                    "publish_conflict": row[3],
-                    "latitude": row[4],
-                    "longitude": row[5],
-                }
-            )
-        )
-
-    static_evse_rows = con.execute(
-        f"""
-        SELECT location_id, evse_uid, party_id, connector_count, connectors_json
-        FROM {sta_evse_ref}
-        WHERE dt = ? AND slot_utc = ?
-        """,
-        [day, static_slot],
-    ).fetchall()
-    for row in static_evse_rows:
-        violations.extend(
-            check_static_evse(
-                {
-                    "location_id": row[0],
-                    "evse_uid": row[1],
-                    "party_id": row[2],
-                    "connector_count": row[3],
-                    "connectors_json": row[4],
-                }
-            )
-        )
-
-    distinct_dyn_rows = con.execute(
-        f"""
+        CREATE OR REPLACE TEMP TABLE _val_dyn_distinct AS
         SELECT
             location_id,
             evse_uid,
@@ -533,7 +306,10 @@ def validate_day(
             connector_count,
             has_tariff,
             tariffs_json,
-            CAST(COUNT(*) AS INTEGER) AS occurrence_count
+            MIN(slot_utc) AS first_slot_utc,
+            MAX(slot_utc) AS last_slot_utc,
+            CAST(COUNT(*) AS INTEGER) AS occurrence_count,
+            CAST(COUNT(DISTINCT slot_utc) AS INTEGER) AS slot_count
         FROM {dyn_ref}
         WHERE dt = ?
         GROUP BY
@@ -546,22 +322,286 @@ def validate_day(
             tariffs_json
         """,
         [day],
-    ).fetchall()
-    for row in distinct_dyn_rows:
-        violations.extend(
-            check_dynamic_evse(
-                {
-                    "location_id": row[0],
-                    "evse_uid": row[1],
-                    "party_id": row[2],
-                    "status": row[3],
-                    "connector_count": row[4],
-                    "has_tariff": row[5],
-                    "tariffs_json": row[6],
-                },
-                occurrence_count=int(row[7]),
-            )
+    )
+    try:
+        dynamic_row_count = int(
+            _fetch_one(con, "SELECT COALESCE(SUM(occurrence_count), 0) FROM _val_dyn_distinct", ())[
+                0
+            ]
         )
+
+        if static_slot is None and dynamic_row_count == 0:
+            empty_result = DayValidationResult(
+                day=day,
+                status="skipped_empty",
+                static_locations_total=0,
+                static_unpublished_locations=0,
+                static_publish_conflicts=0,
+                dynamic_published_charge_points=0,
+                dynamic_only_count=0,
+                static_only_count=0,
+                violation_count=0,
+                bronze_duplicate_evse_count=0,
+                bronze_dropped_key_count=0,
+                duration_ms=int((time.monotonic() - started) * 1000),
+            )
+            _write_quarantine_partition(
+                con,
+                day=day,
+                unmatched_arrow=_unmatched_to_arrow(day, (), validated_at),
+                violations_arrow=_violations_to_arrow(day, (), validated_at),
+                run_arrow=_run_to_arrow(empty_result, validated_at),
+                alias=alias,
+            )
+            return empty_result
+
+        if static_slot is None and dynamic_row_count > 0:
+            raise ContractViolationError(
+                f"bronze.static_locations has no rows for {day.isoformat()} while "
+                f"{dynamic_row_count} dynamic rows exist; load static first"
+            )
+
+        con.execute(
+            f"""
+            CREATE OR REPLACE TEMP TABLE _val_static_loc AS
+            SELECT
+                location_id,
+                party_id,
+                publish,
+                publish_conflict,
+                evse_count,
+                slot_utc,
+                latitude,
+                longitude
+            FROM {sta_loc_ref}
+            WHERE dt = ? AND slot_utc = ?
+            """,
+            [day, static_slot],
+        )
+        con.execute(
+            f"""
+            CREATE OR REPLACE TEMP TABLE _val_static_evse AS
+            SELECT
+                location_id,
+                evse_uid,
+                party_id,
+                slot_utc,
+                connector_count,
+                connectors_json
+            FROM {sta_evse_ref}
+            WHERE dt = ? AND slot_utc = ?
+            """,
+            [day, static_slot],
+        )
+
+        if dynamic_row_count > 0:
+            overlap = int(
+                _fetch_one(
+                    con,
+                    """
+                    SELECT COUNT(DISTINCT d.location_id)
+                    FROM _val_dyn_distinct d
+                    INNER JOIN _val_static_loc s
+                        ON d.location_id = s.location_id
+                    """,
+                    (),
+                )[0]
+            )
+            if overlap == 0:
+                raise DisjointFeedsContractError(
+                    f"dynamic and static feeds share zero location_id values for {day.isoformat()}"
+                )
+
+        loc_totals = _fetch_one(
+            con,
+            """
+            SELECT
+                COUNT(*),
+                COALESCE(SUM(CASE WHEN publish IS FALSE THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN publish_conflict THEN 1 ELSE 0 END), 0)
+            FROM _val_static_loc
+            """,
+            (),
+        )
+        static_locations_total = int(loc_totals[0])
+        static_unpublished_locations = int(loc_totals[1])
+        static_publish_conflicts = int(loc_totals[2])
+
+        dynamic_published_charge_points = int(
+            _fetch_one(
+                con,
+                """
+                WITH latest_evse AS (
+                    SELECT e.location_id, e.evse_uid
+                    FROM _val_static_evse e
+                    INNER JOIN _val_static_loc l ON e.location_id = l.location_id
+                    WHERE l.publish IS NOT FALSE
+                ),
+                dyn_points AS (
+                    SELECT DISTINCT location_id, evse_uid
+                    FROM _val_dyn_distinct
+                )
+                SELECT COUNT(*)
+                FROM dyn_points d
+                INNER JOIN latest_evse s
+                    ON d.location_id = s.location_id AND d.evse_uid = s.evse_uid
+                """,
+                (),
+            )[0]
+        )
+
+        unmatched_rows = con.execute(
+            """
+            WITH latest_evse AS (
+                SELECT e.location_id, e.evse_uid, e.party_id, e.slot_utc
+                FROM _val_static_evse e
+                INNER JOIN _val_static_loc l ON e.location_id = l.location_id
+                WHERE l.publish IS NOT FALSE
+            ),
+            dyn_agg AS (
+                SELECT
+                    location_id,
+                    evse_uid,
+                    ANY_VALUE(party_id) AS party_id,
+                    MIN(first_slot_utc) AS first_slot_utc,
+                    MAX(last_slot_utc) AS last_slot_utc,
+                    CAST(SUM(slot_count) AS INTEGER) AS slot_count
+                FROM _val_dyn_distinct
+                GROUP BY location_id, evse_uid
+            ),
+            dyn_locs AS (
+                SELECT DISTINCT location_id FROM dyn_agg
+            )
+            SELECT
+                'dynamic_only' AS side,
+                CASE
+                    WHEN l.location_id IS NULL THEN 'dynamic_only_location'
+                    ELSE 'dynamic_only_evse'
+                END AS reason,
+                d.location_id,
+                d.evse_uid,
+                d.party_id,
+                d.first_slot_utc,
+                d.last_slot_utc,
+                d.slot_count
+            FROM dyn_agg d
+            LEFT JOIN _val_static_loc l ON d.location_id = l.location_id
+            LEFT JOIN latest_evse s
+                ON d.location_id = s.location_id AND d.evse_uid = s.evse_uid
+            WHERE COALESCE(l.publish, TRUE) IS NOT FALSE
+              AND s.evse_uid IS NULL
+
+            UNION ALL
+
+            SELECT
+                'static_only' AS side,
+                'static_only_evse' AS reason,
+                s.location_id,
+                s.evse_uid,
+                s.party_id,
+                s.slot_utc AS first_slot_utc,
+                s.slot_utc AS last_slot_utc,
+                1 AS slot_count
+            FROM latest_evse s
+            LEFT JOIN dyn_agg d
+                ON s.location_id = d.location_id AND s.evse_uid = d.evse_uid
+            WHERE d.evse_uid IS NULL
+
+            UNION ALL
+
+            SELECT
+                'static_only' AS side,
+                'static_only_location_no_evses' AS reason,
+                l.location_id,
+                NULL AS evse_uid,
+                l.party_id,
+                l.slot_utc AS first_slot_utc,
+                l.slot_utc AS last_slot_utc,
+                1 AS slot_count
+            FROM _val_static_loc l
+            LEFT JOIN dyn_locs dl ON l.location_id = dl.location_id
+            WHERE l.publish IS NOT FALSE
+              AND l.evse_count = 0
+              AND dl.location_id IS NULL
+
+            ORDER BY side, reason, location_id, evse_uid
+            """
+        ).fetchall()
+
+        violations: list[ViolationRecord] = []
+
+        static_loc_rows = con.execute(
+            """
+            SELECT location_id, party_id, publish, publish_conflict, latitude, longitude
+            FROM _val_static_loc
+            """
+        ).fetchall()
+        for row in static_loc_rows:
+            violations.extend(
+                check_static_location(
+                    {
+                        "location_id": row[0],
+                        "party_id": row[1],
+                        "publish": row[2],
+                        "publish_conflict": row[3],
+                        "latitude": row[4],
+                        "longitude": row[5],
+                    }
+                )
+            )
+
+        static_evse_rows = con.execute(
+            """
+            SELECT location_id, evse_uid, party_id, connector_count, connectors_json
+            FROM _val_static_evse
+            """
+        ).fetchall()
+        for row in static_evse_rows:
+            violations.extend(
+                check_static_evse(
+                    {
+                        "location_id": row[0],
+                        "evse_uid": row[1],
+                        "party_id": row[2],
+                        "connector_count": row[3],
+                        "connectors_json": row[4],
+                    }
+                )
+            )
+
+        distinct_dyn_rows = con.execute(
+            """
+            SELECT
+                location_id,
+                evse_uid,
+                party_id,
+                status,
+                connector_count,
+                has_tariff,
+                tariffs_json,
+                occurrence_count
+            FROM _val_dyn_distinct
+            """
+        ).fetchall()
+        for row in distinct_dyn_rows:
+            violations.extend(
+                check_dynamic_evse(
+                    {
+                        "location_id": row[0],
+                        "evse_uid": row[1],
+                        "party_id": row[2],
+                        "status": row[3],
+                        "connector_count": row[4],
+                        "has_tariff": row[5],
+                        "tariffs_json": row[6],
+                    },
+                    occurrence_count=int(row[7]),
+                )
+            )
+    finally:
+        con.execute("DROP TABLE IF EXISTS _val_dyn_distinct")
+        con.execute("DROP TABLE IF EXISTS _val_static_loc")
+        con.execute("DROP TABLE IF EXISTS _val_static_evse")
 
     dedup_violations = _deduplicate_violations(violations)
 
