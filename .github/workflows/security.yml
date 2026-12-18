@@ -3,8 +3,6 @@ name: Security
 on:
   pull_request:
     branches: [main]
-  schedule:
-    - cron: "0 6 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -43,4 +41,5 @@ jobs:
           tests/test_guardrails.py
           tests/test_pr_secret_scan.py
           tests/test_logger_health.py
+          tests/test_scheduled_audit.py
           packages/lake/tests/test_catalog_security.py

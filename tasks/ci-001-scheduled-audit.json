@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "task_id": "ci-001-scheduled-audit",
+  "goal": "Add a deterministic weekly scheduled-audit GitHub Actions workflow with isolated issues:write deduplicated alerting and recovery auto-close, remove duplicate cron from security.yml, and enforce workflow security invariants with tests.",
+  "owned_paths": [
+    ".github/workflows/scheduled-audit.yml",
+    ".github/workflows/security.yml",
+    "tasks/ci-001-scheduled-audit.json",
+    "tests/test_scheduled_audit.py",
+    "tools/audit_issue_sync.py"
+  ],
+  "out_of_scope": [
+    "src/chargewatch/, packages/, dashboard/, and infra/",
+    "all 29 digest-pinned PAES kit copies in adapters/KIT_NOTICE.md",
+    "GitHub repository ruleset settings or external secrets/LLM actions",
+    "production logger alerting (handled by Cloud Monitoring dead-man switch)"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/ci-001-scheduled-audit.json",
+    "uv run --frozen --no-sync ruff check",
+    "uv run --frozen --no-sync ruff format --check",
+    "uv run --frozen --no-sync pytest",
+    "uv run --frozen --project dashboard pytest dashboard/tests",
+    "python3 tools/pr_secret_scan.py --all",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "Pull request URL opened via scripts/push_increment.py quoting every done_means result.",
+  "note": "Tier A deterministic scheduled audit pilot for ChargeWatch and future PAES kit adoption (owner approved 2026-12-18)."
+}
