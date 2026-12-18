@@ -7,12 +7,13 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+AGENTS_MD = ROOT / "AGENTS.md"
 CLAUDE_MD = ROOT / "CLAUDE.md"
-MAX_CLAUDE_MD_BYTES = 2500
+MAX_AGENTS_MD_BYTES = 5000
 
 # Frozen records keep their text (AGENTS.md); everything else tracked and owned here is checked.
 FROZEN = ("docs/decisions.md", "docs/specs/", "docs/audits/", "tasks/", "adapters/")
-KIT_COPIES = ("AGENTS.md", "policies/", "contracts/", "docs/KIT_BOOK.md", ".claude/", "scripts/")
+KIT_COPIES = ("policies/", "contracts/", "docs/KIT_BOOK.md", ".claude/", "scripts/")
 DASHES = re.compile(r"[\u2013\u2014]")
 
 
@@ -27,15 +28,19 @@ def _owned_text_files() -> list[str]:
     return [n for n in names if not n.startswith(FROZEN + KIT_COPIES) or n.endswith(".sh")]
 
 
-def test_claude_md_stays_within_its_budget():
-    size = len(CLAUDE_MD.read_bytes())
-    assert size <= MAX_CLAUDE_MD_BYTES, f"CLAUDE.md is {size} B; move detail into docs/ or a check"
+def test_agents_md_stays_within_its_budget():
+    size = len(AGENTS_MD.read_bytes())
+    assert size <= MAX_AGENTS_MD_BYTES, f"AGENTS.md is {size} B; move detail into docs/ or a check"
 
 
-def test_claude_md_points_only_at_files_that_exist():
-    paths = re.findall(r"`([\w./-]+\.(?:md|yaml|yml|py|json|toml))`", CLAUDE_MD.read_text("utf-8"))
+def test_agents_md_points_only_at_files_that_exist():
+    paths = re.findall(r"`([\w./-]+\.(?:md|yaml|yml|py|json|toml))`", AGENTS_MD.read_text("utf-8"))
     missing = [p for p in paths if not (ROOT / p).exists()]
     assert not missing
+
+
+def test_claude_md_only_imports_agents_md():
+    assert CLAUDE_MD.read_text(encoding="utf-8").strip() == "@AGENTS.md"
 
 
 @pytest.mark.parametrize("name", _owned_text_files())
