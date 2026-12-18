@@ -11,9 +11,11 @@ WORKDIR /app
 
 # Dependencies first so the layer is cached across source changes.
 COPY pyproject.toml uv.lock ./
+COPY packages/raw-layout/pyproject.toml packages/raw-layout/pyproject.toml
 COPY packages/lake/pyproject.toml packages/lake/pyproject.toml
-RUN uv sync --frozen --no-dev --package chargewatch --no-install-project
+RUN uv sync --frozen --no-dev --package chargewatch --no-install-workspace
 
+COPY packages/raw-layout/src packages/raw-layout/src
 COPY src ./src
 RUN uv sync --frozen --no-dev --package chargewatch
 

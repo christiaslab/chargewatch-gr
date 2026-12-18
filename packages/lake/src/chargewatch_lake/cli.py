@@ -6,10 +6,9 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from chargewatch.raw.layout import Feed
 from chargewatch_lake.bronze import (
     GCSRawStore,
     LocalRawStore,
@@ -19,6 +18,21 @@ from chargewatch_lake.bronze import (
 )
 from chargewatch_lake.catalog import connect_ducklake, init_bronze_schema
 from chargewatch_lake.settings import LakeSettings
+from chargewatch_raw.layout import Feed
+
+
+def _parse_day(value: str) -> date:
+    cleaned = value.strip().lower()
+    if cleaned == "yesterday":
+        return datetime.now(UTC).date() - timedelta(days=1)
+    if cleaned == "today":
+        return datetime.now(UTC).date()
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"invalid --day value {value!r}: expected YYYY-MM-DD, 'yesterday', or 'today'"
+        ) from exc
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -34,8 +48,8 @@ def _build_parser() -> argparse.ArgumentParser:
     load_parser.add_argument(
         "--day",
         required=True,
-        type=date.fromisoformat,
-        help="UTC date to load (YYYY-MM-DD)",
+        type=_parse_day,
+        help="UTC date to load (YYYY-MM-DD, 'yesterday', or 'today')",
     )
     load_parser.add_argument(
         "--feed",

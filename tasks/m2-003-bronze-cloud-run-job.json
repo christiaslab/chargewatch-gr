@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "task_id": "m2-003-bronze-cloud-run-job",
+  "goal": "Split raw layout into a stdlib-only workspace package, add Dockerfile.lake with pre-installed DuckDB extensions and relative day CLI support, and add dev OpenTofu resources for the Bronze Cloud Run Job and Scheduler trigger.",
+  "owned_paths": [
+    ".dockerignore",
+    "Dockerfile",
+    "Dockerfile.lake",
+    "Dockerfile.lake.dockerignore",
+    "docs/BACKLOG.md",
+    "docs/specs/m2-bronze-lake.md",
+    "infra/dev/main.tf",
+    "infra/dev/outputs.tf",
+    "infra/dev/terraform.tfvars.example",
+    "infra/dev/variables.tf",
+    "packages/lake/pyproject.toml",
+    "packages/lake/src/chargewatch_lake/__init__.py",
+    "packages/lake/src/chargewatch_lake/bronze.py",
+    "packages/lake/src/chargewatch_lake/cli.py",
+    "packages/lake/src/chargewatch_lake/extract.py",
+    "packages/lake/src/chargewatch_lake/settings.py",
+    "packages/lake/tests/test_bronze_ducklake.py",
+    "packages/lake/tests/test_extract.py",
+    "packages/lake/tests/test_lake_workspace.py",
+    "packages/raw-layout/",
+    "pyproject.toml",
+    "src/chargewatch/raw/layout.py",
+    "tasks/m2-003-bronze-cloud-run-job.json",
+    "tests/test_guardrails.py",
+    "tests/test_infra_guard.py",
+    "tests/test_write_path_guard.py",
+    "uv.lock"
+  ],
+  "out_of_scope": [
+    "src/chargewatch/logger/ runtime and production GCP resources",
+    "running tofu apply or deploying to dev GCP without owner initiation (Decision #23)",
+    "M3 Pydantic contracts, quarantine tables, or location-level publish parity",
+    "all 29 digest-pinned PAES kit copies in adapters/KIT_NOTICE.md"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/m2-003-bronze-cloud-run-job.json",
+    "python3 tools/pr_secret_scan.py --all",
+    "uv run --frozen --all-packages pytest",
+    "uv run --frozen --project dashboard pytest dashboard/tests",
+    "uv run --frozen ruff check",
+    "uv run --frozen ruff format --check",
+    "tofu -chdir=infra/dev fmt -check",
+    "tofu -chdir=infra/dev validate",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "Report quoting every done_means command result, Docker build checks if local Docker daemon is available, review and learning callouts, and the pull request URL opened via scripts/push_increment.py.",
+  "note": "Implements M2 follow-up from docs/specs/m2-bronze-lake.md section 10 and the 2026-12-16 grill-me plan. Keeps dev Cloud Scheduler paused by default and gates Cloud Run Job creation on a non-empty lake_image variable."
+}

@@ -1,6 +1,5 @@
 """Bronze and silver lake processing over the ChargeWatch raw archive."""
 
-from chargewatch.raw.layout import RawObject, iter_raw_objects, listing_prefix
 from chargewatch_lake.bronze import (
     DayLoadResult,
     GCSRawStore,
@@ -25,6 +24,7 @@ from chargewatch_lake.extract import (
     extract_static,
 )
 from chargewatch_lake.settings import LakeSettings
+from chargewatch_raw.layout import RawObject, iter_raw_objects, listing_prefix
 
 __all__ = [
     "BronzeExtractError",

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from chargewatch.raw.layout import DEFAULT_PREFIX
+from chargewatch_raw.layout import DEFAULT_PREFIX
 
 
 def _gcs_bucket_from_uri(uri: str) -> str | None:

@@ -5,12 +5,16 @@ description = "Agentic analytics over Greek EV-charging open data"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
+    "chargewatch-raw-layout",
     "fastapi>=0.141.1",
     "google-cloud-storage>=3.14.1",
     "httpx>=0.28.1",
     "pydantic-settings>=2.15.0",
     "uvicorn>=0.53.0",
 ]
+
+[tool.uv.sources]
+chargewatch-raw-layout = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.12.3,<0.13.0"]
@@ -22,7 +26,7 @@ members = ["packages/*"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = [".", "src", "packages/lake/src"]
+src = [".", "src", "packages/lake/src", "packages/raw-layout/src"]
 # PAES kit copies, digest-checked against adapters/KIT_NOTICE.md; they are not reformatted here.
 extend-exclude = ["scripts/*.py", "scripts/hooks/*.py"]
 

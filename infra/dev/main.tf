@@ -139,6 +139,141 @@ resource "google_secret_manager_secret_iam_member" "lake_neon_secret_accessor" {
   member    = "serviceAccount:${google_service_account.lake_batch.email}"
 }
 
+resource "google_artifact_registry_repository" "lake" {
+  repository_id = var.lake_artifact_repo
+  location      = var.region
+  description   = "Container images for the ChargeWatch dev lake batch jobs."
+  format        = "DOCKER"
+
+  cleanup_policies {
+    id     = "delete-old-images"
+    action = "DELETE"
+
+    condition {
+      tag_state  = "ANY"
+      older_than = "1209600s"
+    }
+  }
+
+  cleanup_policies {
+    id     = "keep-recent"
+    action = "KEEP"
+
+    most_recent_versions {
+      keep_count = 5
+    }
+  }
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_cloud_run_v2_job" "bronze_loader" {
+  count = trimspace(var.lake_image) != "" ? 1 : 0
+
+  name                = var.lake_job_name
+  location            = var.region
+  deletion_protection = false
+
+  template {
+    task_count = 1
+
+    template {
+      service_account = google_service_account.lake_batch.email
+      timeout         = "${var.lake_job_timeout_seconds}s"
+      max_retries     = 1
+
+      containers {
+        image = trimspace(var.lake_image)
+        args  = ["load", "--day", "yesterday"]
+
+        resources {
+          limits = {
+            cpu    = var.lake_job_cpu
+            memory = var.lake_job_memory
+          }
+        }
+
+        env {
+          name  = "CHARGEWATCH_RAW_BUCKET"
+          value = google_storage_bucket.raw.name
+        }
+
+        env {
+          name  = "CHARGEWATCH_RAW_PREFIX"
+          value = var.raw_prefix
+        }
+
+        env {
+          name  = "CHARGEWATCH_LAKE_DATA_PATH"
+          value = "gs://${google_storage_bucket.lake.name}/ducklake"
+        }
+
+        env {
+          name  = "CHARGEWATCH_NEON_SECRET_RESOURCE"
+          value = "${google_secret_manager_secret.neon_catalog_url.id}/versions/latest"
+        }
+      }
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = !(var.lake_job_cpu == "4" && var.lake_job_memory == "1Gi")
+      error_message = "Cloud Run Jobs require at least 2Gi of memory when lake_job_cpu is 4."
+    }
+  }
+
+  depends_on = [
+    google_project_service.apis,
+    google_storage_bucket_iam_member.lake_raw_viewer,
+    google_storage_bucket_iam_member.lake_bucket_admin,
+    google_secret_manager_secret_iam_member.lake_neon_secret_accessor,
+  ]
+}
+
+resource "google_cloud_run_v2_job_iam_member" "scheduler_bronze_invoker" {
+  count = trimspace(var.lake_image) != "" ? 1 : 0
+
+  project  = var.project_id
+  location = google_cloud_run_v2_job.bronze_loader[0].location
+  name     = google_cloud_run_v2_job.bronze_loader[0].name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.scheduler.email}"
+}
+
+resource "google_cloud_scheduler_job" "bronze_daily" {
+  count = trimspace(var.lake_image) != "" ? 1 : 0
+
+  name             = "chargewatch-bronze-daily"
+  region           = var.region
+  description      = "Triggers the dev Bronze DuckLake Cloud Run Job daily for yesterday UTC."
+  schedule         = var.lake_schedule
+  time_zone        = "Etc/UTC"
+  paused           = var.lake_schedule_paused
+  attempt_deadline = "180s"
+
+  retry_config {
+    retry_count          = 1
+    min_backoff_duration = "30s"
+    max_backoff_duration = "120s"
+  }
+
+  http_target {
+    http_method = "POST"
+    uri         = "https://${var.region}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${var.project_id}/jobs/${google_cloud_run_v2_job.bronze_loader[0].name}:run"
+
+    oauth_token {
+      service_account_email = google_service_account.scheduler.email
+      scope                 = "https://www.googleapis.com/auth/cloud-platform"
+    }
+  }
+
+  depends_on = [
+    google_project_service.apis,
+    google_cloud_run_v2_job_iam_member.scheduler_bronze_invoker,
+  ]
+}
+
 resource "google_monitoring_notification_channel" "email" {
   count = trimspace(var.alert_email) != "" ? 1 : 0
 

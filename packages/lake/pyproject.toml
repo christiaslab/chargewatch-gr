@@ -5,7 +5,7 @@ description = "Bronze and silver lake processing over the ChargeWatch raw archiv
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
-    "chargewatch",
+    "chargewatch-raw-layout",
     "duckdb>=1.3.0",
     "gcsfs>=2024.10.0",
     "google-cloud-secret-manager>=2.20.0",
@@ -18,7 +18,7 @@ dependencies = [
 chargewatch-lake = "chargewatch_lake.cli:main"
 
 [tool.uv.sources]
-chargewatch = { workspace = true }
+chargewatch-raw-layout = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.12.3,<0.13.0"]
