@@ -1,4 +1,4 @@
-"""Command-line interface for ChargeWatch Bronze and M3 Contract batch processing."""
+"""Command-line interface for ChargeWatch Bronze, M3 Contracts, and Silver batch processing."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from chargewatch_lake.bronze import (
 from chargewatch_lake.catalog import connect_ducklake, init_lake_schemas
 from chargewatch_lake.contracts import ContractViolationError
 from chargewatch_lake.settings import LakeSettings
+from chargewatch_lake.silver import SilverPrerequisiteError, build_silver_day
 from chargewatch_lake.validate import validate_day
 from chargewatch_raw.layout import Feed
 
@@ -40,11 +41,11 @@ def _parse_day(value: str) -> date:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="chargewatch-lake",
-        description="ChargeWatch Bronze / DuckLake and M3 Contracts batch runner",
+        description="ChargeWatch Bronze, M3 Contracts, and Silver DuckLake batch runner",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("init", help="Create bronze and quarantine schemas and DuckLake tables")
+    sub.add_parser("init", help="Create bronze, quarantine, and silver schemas and DuckLake tables")
 
     load_parser = sub.add_parser("load", help="Load one UTC day from raw into Bronze DuckLake")
     load_parser.add_argument(
@@ -91,6 +92,17 @@ def _build_parser() -> argparse.ArgumentParser:
         "--bronze-only",
         action="store_true",
         help="Skip raw archive envelope checks and validate Bronze tables only",
+    )
+
+    silver_parser = sub.add_parser(
+        "silver",
+        help="Build Silver SCD-2 status intervals and charge-point dimensions for one UTC day",
+    )
+    silver_parser.add_argument(
+        "--day",
+        required=True,
+        type=_parse_day,
+        help="UTC date to build (YYYY-MM-DD, 'yesterday', or 'today')",
     )
 
     status_parser = sub.add_parser("status", help="Show recent Bronze load status")
@@ -165,6 +177,26 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
                 return 1
             print(json.dumps({"event": "m3_validate", **val_result.to_dict()}))
+            return 0
+
+        if args.command == "silver":
+            init_lake_schemas(con)
+            try:
+                silver_result = build_silver_day(con, args.day)
+            except SilverPrerequisiteError as exc:
+                print(
+                    json.dumps(
+                        {
+                            "event": "silver_build",
+                            "day": args.day.isoformat(),
+                            "status": "failed_prerequisite",
+                            "error": str(exc),
+                        }
+                    ),
+                    file=sys.stderr,
+                )
+                return 1
+            print(json.dumps({"event": "silver_build", **silver_result.to_dict()}))
             return 0
 
         if args.command == "status":

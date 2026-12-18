@@ -10,6 +10,7 @@ import duckdb
 CATALOG_ALIAS = "cw"
 BRONZE_SCHEMA = "bronze"
 QUARANTINE_SCHEMA = "quarantine"
+SILVER_SCHEMA = "silver"
 DYNAMIC_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.dynamic_evse_snapshots"
 STATIC_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.static_evse_snapshots"
 STATIC_LOCATIONS_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.static_locations"
@@ -17,6 +18,9 @@ MANIFEST_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.ingest_manifest"
 QUARANTINE_UNMATCHED_TABLE = f"{CATALOG_ALIAS}.{QUARANTINE_SCHEMA}.unmatched_charge_points"
 QUARANTINE_VIOLATIONS_TABLE = f"{CATALOG_ALIAS}.{QUARANTINE_SCHEMA}.contract_violations"
 QUARANTINE_RUNS_TABLE = f"{CATALOG_ALIAS}.{QUARANTINE_SCHEMA}.validation_runs"
+SILVER_INTERVALS_TABLE = f"{CATALOG_ALIAS}.{SILVER_SCHEMA}.evse_status_intervals"
+SILVER_DIM_TABLE = f"{CATALOG_ALIAS}.{SILVER_SCHEMA}.dim_charge_points"
+SILVER_RUNS_TABLE = f"{CATALOG_ALIAS}.{SILVER_SCHEMA}.silver_runs"
 
 _ALLOWED_SSLMODES = frozenset({"require", "verify-ca", "verify-full"})
 _PW_FIELD = "pass" + "word"
@@ -36,12 +40,17 @@ __all__ = [
     "QUARANTINE_SCHEMA",
     "QUARANTINE_UNMATCHED_TABLE",
     "QUARANTINE_VIOLATIONS_TABLE",
+    "SILVER_DIM_TABLE",
+    "SILVER_INTERVALS_TABLE",
+    "SILVER_RUNS_TABLE",
+    "SILVER_SCHEMA",
     "STATIC_LOCATIONS_TABLE",
     "STATIC_TABLE",
     "connect_ducklake",
     "init_bronze_schema",
     "init_lake_schemas",
     "init_quarantine_schema",
+    "init_silver_schema",
     "redact_catalog_uri",
     "validate_postgres_catalog_url",
 ]
@@ -345,11 +354,97 @@ def init_quarantine_schema(
     con.execute(f"ALTER TABLE {runs_ref} SET PARTITIONED BY (dt)")
 
 
+def init_silver_schema(
+    con: duckdb.DuckDBPyConnection,
+    *,
+    alias: str = CATALOG_ALIAS,
+) -> None:
+    """Idempotently create the Silver schema and partitioned DuckLake tables."""
+    schema_ref = f"{alias}.{SILVER_SCHEMA}"
+    intervals_ref = f"{schema_ref}.evse_status_intervals"
+    dim_ref = f"{schema_ref}.dim_charge_points"
+    runs_ref = f"{schema_ref}.silver_runs"
+
+    con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema_ref}")
+    con.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {intervals_ref} (
+            dt DATE NOT NULL,
+            location_id VARCHAR NOT NULL,
+            evse_uid VARCHAR NOT NULL,
+            party_id VARCHAR,
+            interval_kind VARCHAR NOT NULL,
+            status VARCHAR,
+            uptime_bucket VARCHAR NOT NULL,
+            valid_from_utc TIMESTAMPTZ NOT NULL,
+            valid_to_utc TIMESTAMPTZ NOT NULL,
+            duration_sec INTEGER NOT NULL,
+            slot_count INTEGER NOT NULL,
+            last_observed_slot_utc TIMESTAMPTZ,
+            prev_status VARCHAR,
+            is_transition_in BOOLEAN NOT NULL,
+            carried_in_from_prev_day BOOLEAN NOT NULL
+        )
+        """
+    )
+    con.execute(f"ALTER TABLE {intervals_ref} SET PARTITIONED BY (dt)")
+
+    con.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {dim_ref} (
+            dt DATE NOT NULL,
+            location_id VARCHAR NOT NULL,
+            evse_uid VARCHAR NOT NULL,
+            evse_id VARCHAR,
+            country_code VARCHAR,
+            party_id VARCHAR,
+            city_raw VARCHAR,
+            city_latin VARCHAR,
+            elstat_region_code VARCHAR NOT NULL,
+            elstat_region_name VARCHAR NOT NULL,
+            latitude DOUBLE,
+            longitude DOUBLE,
+            parking_type VARCHAR,
+            power_class VARCHAR NOT NULL,
+            max_power_kw DOUBLE,
+            power_band VARCHAR NOT NULL,
+            connector_count INTEGER NOT NULL,
+            has_renewable_energy_mix BOOLEAN,
+            in_dynamic_on_dt BOOLEAN NOT NULL,
+            stale_slot_share DOUBLE,
+            has_tariff_on_dt BOOLEAN
+        )
+        """
+    )
+    con.execute(f"ALTER TABLE {dim_ref} SET PARTITIONED BY (dt)")
+
+    con.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {runs_ref} (
+            dt DATE NOT NULL,
+            status VARCHAR NOT NULL,
+            archive_slot_count INTEGER NOT NULL,
+            published_charge_points BIGINT NOT NULL,
+            active_charge_points BIGINT NOT NULL,
+            interval_rows BIGINT NOT NULL,
+            transition_count BIGINT NOT NULL,
+            archive_gap_intervals BIGINT NOT NULL,
+            evse_absent_intervals BIGINT NOT NULL,
+            bronze_matched_rows BIGINT NOT NULL,
+            compression_ratio DOUBLE,
+            built_at_utc TIMESTAMPTZ NOT NULL
+        )
+        """
+    )
+    con.execute(f"ALTER TABLE {runs_ref} SET PARTITIONED BY (dt)")
+
+
 def init_lake_schemas(
     con: duckdb.DuckDBPyConnection,
     *,
     alias: str = CATALOG_ALIAS,
 ) -> None:
-    """Idempotently create both Bronze and M3 quarantine schemas."""
+    """Idempotently create Bronze, M3 quarantine, and Silver schemas."""
     init_bronze_schema(con, alias=alias)
     init_quarantine_schema(con, alias=alias)
+    init_silver_schema(con, alias=alias)
