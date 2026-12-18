@@ -1,17 +1,4 @@
-"""Pure extraction from raw OCPI .json.zip snapshots into Bronze charge-point rows.
-
-No network, no GCS, and no DuckDB I/O live here. Every data rule from CLAUDE.md,
-GLOSSARY.md, and docs/specs/m2-bronze-lake.md is enforced directly on raw bytes:
-
-- UTF-8 with BOM decoding (utf-8-sig) inside the zip archive.
-- Grain is (location_id, evse_uid), never evse_uid alone; first seen wins per file.
-- Normalised stripped string/integer ids (excluding bool); invalid ids are dropped
-  and counted.
-- Static file fails closed if no usable location is present or no location carries
-  a 'publish' key. Rows with publish=false are retained in Bronze so downstream
-  layers apply the publish filter and count unpublished locations deterministically.
-- Never reads 'state' from any location and never reads 'status' from the static file.
-"""
+"""Pure extraction from raw OCPI .json.zip snapshots into Bronze rows."""
 
 from __future__ import annotations
 
@@ -20,7 +7,7 @@ import json
 import math
 import zipfile
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -31,8 +18,10 @@ __all__ = [
     "DynamicEvseRow",
     "ExtractResult",
     "StaticEvseRow",
+    "StaticLocationRow",
     "extract_dynamic",
     "extract_static",
+    "read_raw_document",
 ]
 
 
@@ -83,6 +72,26 @@ class StaticEvseRow:
 
 
 @dataclass(frozen=True)
+class StaticLocationRow:
+    """One static location record at grain (slot_utc, location_id)."""
+
+    dt: date
+    slot_utc: datetime
+    source_object: str
+    location_id: str
+    country_code: str | None
+    party_id: str | None
+    publish: bool | None
+    publish_conflict: bool
+    evse_count: int
+    city_raw: str | None
+    latitude: float | None
+    longitude: float | None
+    parking_type: str | None
+    energy_mix_json: str | None
+
+
+@dataclass(frozen=True)
 class ExtractResult[RowT]:
     """Extracted Bronze rows and data-quality counters for one raw snapshot."""
 
@@ -90,10 +99,67 @@ class ExtractResult[RowT]:
     rows: tuple[RowT, ...]
     duplicate_evse_count: int
     dropped_invalid_key_count: int
+    locations: tuple[StaticLocationRow, ...] = ()
+
+
+@dataclass
+class _LocationAccumulator:
+    country_code: str | None = None
+    party_id: str | None = None
+    city_raw: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    parking_type: str | None = None
+    energy_mix_json: str | None = None
+    saw_publish_true: bool = False
+    saw_publish_false: bool = False
+    evse_count: int = 0
+
+    def observe(
+        self,
+        *,
+        publish: bool | None,
+        country_code: str | None,
+        party_id: str | None,
+        city_raw: str | None,
+        latitude: float | None,
+        longitude: float | None,
+        parking_type: str | None,
+        energy_mix_json: str | None,
+    ) -> None:
+        if publish is False:
+            self.saw_publish_false = True
+        elif publish is True:
+            self.saw_publish_true = True
+        if self.country_code is None and country_code is not None:
+            self.country_code = country_code
+        if self.party_id is None and party_id is not None:
+            self.party_id = party_id
+        if self.city_raw is None and city_raw is not None:
+            self.city_raw = city_raw
+        if self.latitude is None and latitude is not None:
+            self.latitude = latitude
+        if self.longitude is None and longitude is not None:
+            self.longitude = longitude
+        if self.parking_type is None and parking_type is not None:
+            self.parking_type = parking_type
+        if self.energy_mix_json is None and energy_mix_json is not None:
+            self.energy_mix_json = energy_mix_json
+
+    @property
+    def resolved_publish(self) -> bool | None:
+        if self.saw_publish_false:
+            return False
+        if self.saw_publish_true:
+            return True
+        return None
+
+    @property
+    def publish_conflict(self) -> bool:
+        return self.saw_publish_true and self.saw_publish_false
 
 
 def _key(value: object) -> str:
-    """Normalise an id to a stripped string; empty string means unusable."""
     if isinstance(value, bool) or not isinstance(value, str | int):
         return ""
     return str(value).strip()
@@ -157,7 +223,8 @@ def _list_of(value: object) -> list[Any]:
     return value if isinstance(value, list) else []
 
 
-def _read_locations(zip_bytes: bytes) -> list[Any]:
+def read_raw_document(zip_bytes: bytes) -> dict[str, Any]:
+    """Decode one UTF-8-BOM JSON object from a raw .json.zip archive."""
     try:
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
             members = [info for info in archive.infolist() if not info.is_dir()]
@@ -174,9 +241,17 @@ def _read_locations(zip_bytes: bytes) -> list[Any]:
         document = json.loads(raw_bytes.decode("utf-8-sig"))
     except ValueError as exc:
         raise BronzeExtractError("raw archive does not contain valid UTF-8 JSON") from exc
-    if not isinstance(document, dict) or not isinstance(document.get("Locations"), list):
+    if not isinstance(document, dict):
+        raise BronzeExtractError("raw JSON document is not an object")
+    return document
+
+
+def _read_locations(zip_bytes: bytes) -> list[Any]:
+    document = read_raw_document(zip_bytes)
+    locations = document.get("Locations")
+    if not isinstance(locations, list):
         raise BronzeExtractError("raw JSON document has no 'Locations' list")
-    return document["Locations"]
+    return locations
 
 
 def _extract_dynamic_tariffs(connectors: list[Any]) -> tuple[int, bool, str | None]:
@@ -292,10 +367,11 @@ def extract_dynamic(raw_obj: RawObject, zip_bytes: bytes) -> ExtractResult[Dynam
 
 
 def extract_static(raw_obj: RawObject, zip_bytes: bytes) -> ExtractResult[StaticEvseRow]:
-    """Extract static file charge-point rows for one canonical RawObject.
+    """Extract static charge-point and location rows for one canonical RawObject.
 
     Fails closed when no usable location is listed or when no location carries
-    a ``publish`` key. Never reads ``status`` or ``state``.
+    a ``publish`` key. Resolves duplicate location_ids with any-false-wins
+    publish semantics and never reads ``status`` or ``state``.
     """
     if raw_obj.feed != "static":
         raise ValueError(f"expected feed='static', got {raw_obj.feed!r}")
@@ -305,7 +381,7 @@ def extract_static(raw_obj: RawObject, zip_bytes: bytes) -> ExtractResult[Static
     source_object = raw_obj.name
     seen: set[tuple[str, str]] = set()
     rows: list[StaticEvseRow] = []
-    usable_locations = 0
+    loc_accumulators: dict[str, _LocationAccumulator] = {}
     has_publish_key = False
     duplicate_evse_count = 0
     dropped_invalid_key_count = 0
@@ -318,7 +394,6 @@ def extract_static(raw_obj: RawObject, zip_bytes: bytes) -> ExtractResult[Static
         if not location_id:
             dropped_invalid_key_count += 1
             continue
-        usable_locations += 1
         if "publish" in location:
             has_publish_key = True
         publish = _parse_publish(location.get("publish"))
@@ -338,6 +413,18 @@ def extract_static(raw_obj: RawObject, zip_bytes: bytes) -> ExtractResult[Static
             else None
         )
 
+        acc = loc_accumulators.setdefault(location_id, _LocationAccumulator())
+        acc.observe(
+            publish=publish,
+            country_code=country_code,
+            party_id=party_id,
+            city_raw=city_raw,
+            latitude=latitude,
+            longitude=longitude,
+            parking_type=parking_type,
+            energy_mix_json=energy_mix_json,
+        )
+
         for evse in _list_of(location.get("evses")):
             if not isinstance(evse, dict):
                 dropped_invalid_key_count += 1
@@ -351,6 +438,7 @@ def extract_static(raw_obj: RawObject, zip_bytes: bytes) -> ExtractResult[Static
                 duplicate_evse_count += 1
                 continue
             seen.add(grain)
+            acc.evse_count += 1
             connector_count, connectors_json = _extract_static_connectors(
                 _list_of(evse.get("connectors"))
             )
@@ -375,14 +463,41 @@ def extract_static(raw_obj: RawObject, zip_bytes: bytes) -> ExtractResult[Static
                 )
             )
 
-    if usable_locations == 0:
+    if not loc_accumulators:
         raise BronzeExtractError("static file lists no usable locations")
     if not has_publish_key:
         raise BronzeExtractError("no location in the static file carries a 'publish' key")
 
+    resolved_rows = tuple(
+        replace(row, publish=loc_accumulators[row.location_id].resolved_publish)
+        if row.publish != loc_accumulators[row.location_id].resolved_publish
+        else row
+        for row in rows
+    )
+    location_rows = tuple(
+        StaticLocationRow(
+            dt=dt,
+            slot_utc=slot_utc,
+            source_object=source_object,
+            location_id=loc_id,
+            country_code=acc.country_code,
+            party_id=acc.party_id,
+            publish=acc.resolved_publish,
+            publish_conflict=acc.publish_conflict,
+            evse_count=acc.evse_count,
+            city_raw=acc.city_raw,
+            latitude=acc.latitude,
+            longitude=acc.longitude,
+            parking_type=acc.parking_type,
+            energy_mix_json=acc.energy_mix_json,
+        )
+        for loc_id, acc in loc_accumulators.items()
+    )
+
     return ExtractResult(
         raw_object=raw_obj,
-        rows=tuple(rows),
+        rows=resolved_rows,
         duplicate_evse_count=duplicate_evse_count,
         dropped_invalid_key_count=dropped_invalid_key_count,
+        locations=location_rows,
     )
