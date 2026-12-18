@@ -4,6 +4,7 @@
   "goal": "Unify agent guidance into AGENTS.md, keep internal planning and operational docs outside public git, add public CHANGELOG.md, and streamline CONTRIBUTING.md and SECURITY.md.",
   "owned_paths": [
     ".claude/skills/logger-check/SKILL.md",
+    ".claude/skills/milestone-retro/SKILL.md",
     ".github/ISSUE_TEMPLATE/feature_request.md",
     ".gitignore",
     "AGENTS.md",
