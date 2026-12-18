@@ -1,6 +1,6 @@
 """The ingestion write path reaches nothing but GCS.
 
-CLAUDE.md hard rule and docs/specs/m1-logger.md section 4: the logger fetches bytes and stores
+AGENTS.md hard rule and docs/specs/m1-logger.md section 4: the logger fetches bytes and stores
 bytes; no Neon, no DuckLake, no validation before the write. Contracts live downstream of raw.
 These tests make that rule fail loudly the moment a lake or warehouse driver enters the package.
 """

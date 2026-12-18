@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "task_id": "m3-002-consolidation",
+  "goal": "Post-M3 consolidation pass: stage Bronze partitions once in validate_day, extract shared lake test helpers, prune redundant AST guard duplication, archive completed task briefs, and update public docs with M3 dev proof.",
+  "owned_paths": [
+    "CHANGELOG.md",
+    "GLOSSARY.md",
+    "README.md",
+    "docs/specs/m3-contracts.md",
+    "packages/lake/src/chargewatch_lake/validate.py",
+    "packages/lake/tests/",
+    "tasks/",
+    "tests/test_guardrails.py",
+    "tests/test_write_path_guard.py"
+  ],
+  "out_of_scope": [
+    "src/chargewatch/logger/, root pyproject.toml, Dockerfile, Dockerfile.lake, and infra/dev/",
+    "dashboard/ runtime and tests",
+    "all 29 digest-pinned PAES kit copies in adapters/KIT_NOTICE.md",
+    "Silver SCD-2 transitions, SQLMesh models, or any model/agent code"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/m3-002-consolidation.json",
+    "uv run --frozen --no-sync ruff check",
+    "uv run --frozen --no-sync ruff format --check",
+    "uv run --frozen --no-sync pytest",
+    "uv run --frozen --project dashboard pytest dashboard/tests",
+    "python3 tools/pr_secret_scan.py --all",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "Pull request URL opened via scripts/push_increment.py quoting every done_means result and the post-refactor dev validate_day timing comparison.",
+  "note": "Owner-approved milestone-retro consolidation pass following M3 live dev proof on 2026-12-17."
+}

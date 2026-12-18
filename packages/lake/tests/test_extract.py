@@ -6,9 +6,9 @@ import io
 import json
 import zipfile
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
+from _helpers import zip_fixture, zip_json
 
 from chargewatch_lake.extract import (
     BronzeExtractError,
@@ -17,30 +17,12 @@ from chargewatch_lake.extract import (
 )
 from chargewatch_raw.layout import RawObject
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-FIXTURES_DIR = REPO_ROOT / "dashboard" / "tests" / "fixtures"
 SLOT = datetime(2026, 12, 6, 6, 0, tzinfo=UTC)
-
-
-def _zip_json(payload: object, *, filename: str = "data.json", bom: bool = True) -> bytes:
-    raw = json.dumps(payload).encode("utf-8-sig" if bom else "utf-8")
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(filename, raw)
-    return buf.getvalue()
-
-
-def _zip_fixture(name: str) -> bytes:
-    text = (FIXTURES_DIR / name).read_text(encoding="utf-8")
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(name, text.encode("utf-8-sig"))
-    return buf.getvalue()
 
 
 def test_real_fixture_dynamic_extraction_preserves_tariffs_and_orphans():
     raw_obj = RawObject(feed="dynamic", slot=SLOT)
-    result = extract_dynamic(raw_obj, _zip_fixture("dynamic.json"))
+    result = extract_dynamic(raw_obj, zip_fixture("dynamic.json"))
 
     assert result.rows
     assert result.duplicate_evse_count == 0
@@ -69,7 +51,7 @@ def test_real_fixture_dynamic_extraction_preserves_tariffs_and_orphans():
 
 def test_real_fixture_static_extraction_retains_publish_flag_and_power_types():
     raw_obj = RawObject(feed="static", slot=datetime(2026, 12, 6, 3, 0, tzinfo=UTC))
-    result = extract_static(raw_obj, _zip_fixture("static.json"))
+    result = extract_static(raw_obj, zip_fixture("static.json"))
 
     assert result.rows
     assert result.duplicate_evse_count == 0
@@ -136,7 +118,7 @@ def test_dynamic_grain_deduplication_and_key_normalisation():
             },
         ]
     }
-    result = extract_dynamic(raw_obj, _zip_json(payload))
+    result = extract_dynamic(raw_obj, zip_json(payload))
 
     assert result.duplicate_evse_count == 1
     assert result.dropped_invalid_key_count == 6
@@ -165,11 +147,11 @@ def test_static_fails_closed_without_publish_key_or_usable_locations():
         ]
     }
     with pytest.raises(BronzeExtractError, match="publish"):
-        extract_static(raw_obj, _zip_json(no_publish))
+        extract_static(raw_obj, zip_json(no_publish))
 
     no_locations = {"Locations": [{"id": "  ", "publish": True}]}
     with pytest.raises(BronzeExtractError, match="usable locations"):
-        extract_static(raw_obj, _zip_json(no_locations))
+        extract_static(raw_obj, zip_json(no_locations))
 
 
 def test_static_extracts_physical_fields_and_ignores_static_status():
@@ -206,7 +188,7 @@ def test_static_extracts_physical_fields_and_ignores_static_status():
             }
         ]
     }
-    result = extract_static(raw_obj, _zip_json(payload))
+    result = extract_static(raw_obj, zip_json(payload))
     assert len(result.rows) == 1
     row = result.rows[0]
     assert row.publish is False
@@ -234,7 +216,7 @@ def test_static_extracts_physical_fields_and_ignores_static_status():
     "bad_bytes",
     [
         b"not a zip at all",
-        _zip_json({"status": "ok"}),  # missing Locations
+        zip_json({"status": "ok"}),  # missing Locations
     ],
 )
 def test_corrupt_or_invalid_archives_raise_bronze_extract_error(bad_bytes):
@@ -292,7 +274,7 @@ def test_static_locations_preserve_zero_evse_and_resolve_publish_conflicts():
             },
         ]
     }
-    result = extract_static(raw_obj, _zip_json(payload))
+    result = extract_static(raw_obj, zip_json(payload))
 
     by_loc = {loc.location_id: loc for loc in result.locations}
     assert set(by_loc) == {"LOC-ZERO", "LOC-CONFLICT"}

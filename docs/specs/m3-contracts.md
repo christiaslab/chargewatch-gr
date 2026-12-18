@@ -254,6 +254,6 @@ All tests run completely offline (no network, no GCP, no Neon) against local Duc
 ## 11. Definition of done
 
 - [x] Owner approves `docs/specs/m3-contracts.md` (2026-12-18).
-- [ ] `bronze.static_locations` and `cw.quarantine.*` implemented and verified offline with real-fixture parity tests against `dashboard/snapshot.py`.
-- [ ] All checks pass: `ruff check`, `ruff format --check`, `pytest` (root + lake + dashboard), `pr_secret_scan.py --all`, `verify_kit.py`.
-- [ ] Owner-authorised dev proof: backfill `bronze.static_locations` (`--feed static --force`) on a dev day (`2026-12-17`) and run `chargewatch-lake validate --day 2026-12-17` against dev GCS + Neon, inspecting `cw.quarantine.validation_runs`, `unmatched_charge_points`, and `contract_violations` and verifying repeat idempotency.
+- [x] `bronze.static_locations` and `cw.quarantine.*` implemented and verified offline with real-fixture parity tests against `dashboard/snapshot.py`.
+- [x] All checks pass: `ruff check`, `ruff format --check`, `pytest` (root + lake + dashboard), `pr_secret_scan.py --all`, `verify_kit.py`.
+- [x] Owner-authorised dev proof: backfill `bronze.static_locations` (`--feed static --force`) on a dev day (`2026-12-17`) and run `chargewatch-lake validate --day 2026-12-17` against dev GCS + Neon, inspecting `cw.quarantine.validation_runs`, `unmatched_charge_points`, and `contract_violations` and verifying repeat idempotency.

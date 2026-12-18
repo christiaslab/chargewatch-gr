@@ -169,24 +169,6 @@ def test_settings_reject_same_gcs_bucket_for_raw_and_lake():
     distinct.ensure_distinct_gcs_buckets()
 
 
-def test_no_lake_module_imports_logger_or_reads_state():
-    modules = sorted(LAKE_SRC.glob("*.py"))
-    assert modules
-    for path in modules:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    assert not alias.name.startswith("chargewatch.logger"), path.name
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                assert not node.module.startswith("chargewatch.logger"), path.name
-            if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
-                assert node.slice.value != "state", path.name
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                if node.func.attr == "get" and node.args and isinstance(node.args[0], ast.Constant):
-                    assert node.args[0].value != "state", path.name
-
-
 def test_extract_static_never_reads_status():
     tree = ast.parse((LAKE_SRC / "extract.py").read_text(encoding="utf-8"))
     static_fn = next(

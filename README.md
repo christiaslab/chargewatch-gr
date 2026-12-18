@@ -52,6 +52,17 @@ data-quality scorecard (source in [`dashboard/`](dashboard/)).
   (`1,485,190` dynamic rows, `10,279` static rows, `4` Parquet files = `22.14 MiB`, repeat
   run `skipped_up_to_date`, `0` warnings).
 
+**M3 (Contracts and quarantine) is implemented and verified in dev** (`packages/lake/`,
+`docs/specs/m3-contracts.md`):
+
+- `bronze.static_locations` preserves location-level `publish` flags (any-false-wins with
+  `publish_conflict` tracking) for exact parity with `dashboard/snapshot.py`, and
+  `chargewatch-lake validate` enforces two-tier Pydantic v2 contracts (fail-closed structural
+  drift vs quarantined data defects and outer-join orphans in `cw.quarantine.*`).
+- Verified in dev on `2026-12-17` (`4,398` static locations, `39` unpublished locations,
+  `10,176` matched published charge points, `80` `dynamic_only` orphans quarantined, `0`
+  `static_only`, `0` contract violations, identical counts on repeat run).
+
 ## Architecture
 
 Solid dark boxes run in production; solid amber boxes are implemented and verified in dev;
@@ -83,8 +94,8 @@ flowchart TD
 
     classDef dev stroke:#b45309,stroke-width:2px;
     classDef planned stroke-dasharray: 5 5,color:#666;
-    class lake dev;
-    class contracts,diff,gold,semantic,agents planned;
+    class lake,contracts dev;
+    class diff,gold,semantic,agents planned;
 ```
 
 | Layer | Choice | Status |
@@ -95,7 +106,7 @@ flowchart TD
 | Live dashboard | Streamlit Community Cloud: stale status + operator scorecard | **Running (prod)** |
 | Dev infrastructure | Dedicated dev GCP project (OpenTofu) + dev Neon project | **Running (dev)** |
 | Bronze lake | DuckLake (Neon Postgres catalog + GCS Parquet), `chargewatch-lake` | **Verified in dev** (Cloud Run Job + CLI) |
-| Contracts | Pydantic schemas, validated downstream of raw | Planned (M3) |
+| Contracts | Pydantic v2 contracts + DuckLake `quarantine` schema (`chargewatch-lake validate`) | **Verified in dev** |
 | Transform & serving | Polars (SCD-2 transitions) + SQLMesh -> Neon gold schema | Planned |
 | Semantic layer & agents | In-repo metric definitions, NL->SQL agent, MCP server | Planned (M4-M6) |
 
@@ -109,7 +120,7 @@ Every architectural choice and its reversal trigger live in
 |---|---|
 | `src/chargewatch/logger/` | Production FastAPI logger service: slot naming, fetch, create-if-absent GCS store |
 | `packages/raw-layout/` | Stdlib-only canonical raw object layout (`chargewatch_raw`) shared by logger and lake |
-| `packages/lake/` | `chargewatch-lake` M2 Bronze / DuckLake batch loader, CLI, and offline tests |
+| `packages/lake/` | `chargewatch-lake` M2 Bronze / DuckLake loader, M3 contracts/quarantine, CLI, and offline tests |
 | `dashboard/` | Standalone Streamlit app ([live](https://chargewatch-gr.streamlit.app)) and tests |
 | `infra/dev/` | OpenTofu configuration for the isolated dev GCP project |
 | `scripts/` & `tools/` | Prod setup/deploy/monitoring scripts, logger health analyzer, secret scanner |

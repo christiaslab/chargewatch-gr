@@ -1,4 +1,4 @@
-"""Project rules that used to live only as prose in CLAUDE.md, now checked.
+"""Project rules that used to live only as prose in AGENTS.md, now checked.
 
 Each test names the rule it holds. Reasons stay in docs/decisions.md.
 """

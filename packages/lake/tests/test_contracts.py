@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import io
 import json
-import zipfile
-from pathlib import Path
 
 import pytest
+from _helpers import zip_fixture, zip_json
 
 from chargewatch_lake.contracts import (
     OCPI_STATUS_VALUES,
@@ -18,28 +16,10 @@ from chargewatch_lake.contracts import (
     validate_raw_envelope,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-FIXTURES_DIR = REPO_ROOT / "dashboard" / "tests" / "fixtures"
-
-
-def _zip_json(payload: object) -> bytes:
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("feed.json", json.dumps(payload).encode("utf-8-sig"))
-    return buf.getvalue()
-
-
-def _zip_fixture(name: str) -> bytes:
-    text = (FIXTURES_DIR / name).read_text(encoding="utf-8")
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(name, text.encode("utf-8-sig"))
-    return buf.getvalue()
-
 
 def test_real_fixture_raw_envelopes_pass():
-    validate_raw_envelope("static", _zip_fixture("static.json"))
-    validate_raw_envelope("dynamic", _zip_fixture("dynamic.json"))
+    validate_raw_envelope("static", zip_fixture("static.json"))
+    validate_raw_envelope("dynamic", zip_fixture("dynamic.json"))
 
 
 @pytest.mark.parametrize(
@@ -65,7 +45,7 @@ def test_real_fixture_raw_envelopes_pass():
 )
 def test_raw_envelope_fails_closed_on_structural_drift(feed, payload, match):
     with pytest.raises(ContractViolationError, match=match):
-        validate_raw_envelope(feed, _zip_json(payload))
+        validate_raw_envelope(feed, zip_json(payload))
 
 
 def test_raw_envelope_fails_closed_on_bad_zip():
