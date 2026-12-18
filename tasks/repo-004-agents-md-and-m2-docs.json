@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "task_id": "repo-004-agents-md-and-m2-docs",
+  "goal": "Unify all agent guidance into AGENTS.md with CLAUDE.md as a thin @AGENTS.md import, update M2 Cloud Run Job status across docs, and remove archived completed briefs from tasks/.",
+  "owned_paths": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "README.md",
+    "docs/BACKLOG.md",
+    "docs/roadmap.md",
+    "tasks/",
+    "tests/test_agent_text.py"
+  ],
+  "out_of_scope": [
+    "src/chargewatch/logger/, packages/, dashboard/, infra/dev/, Dockerfile, and Dockerfile.lake",
+    "all 29 digest-pinned PAES kit copies in adapters/KIT_NOTICE.md",
+    "M3 contracts spec or implementation"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/repo-004-agents-md-and-m2-docs.json",
+    "uv run --frozen --no-sync ruff check",
+    "uv run --frozen --no-sync ruff format --check",
+    "uv run --frozen --no-sync pytest",
+    "uv run --frozen --project dashboard pytest dashboard/tests",
+    "python3 tools/pr_secret_scan.py --all",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "Pull request URL opened via scripts/push_increment.py quoting every done_means command result.",
+  "note": "Keeps AGENTS.md as the single source of truth for Antigravity, Codex, and Claude; records live dev verification of PR #68 (2026-12-18) and archives completed M2 briefs to gitignored private/tasks-archive/."
+}

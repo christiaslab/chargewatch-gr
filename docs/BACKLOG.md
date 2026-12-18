@@ -1,6 +1,6 @@
 # Backlog
 
-Status: updated 2026-12-16 (decision 24 governs the columns and record-link rule).
+Status: updated 2026-12-18 (decision 24 governs the columns and record-link rule).
 
 `docs/roadmap.md` keeps the milestone order, checklists and definitions of done. This file does not restate them, and its row order is not a priority. A row links its active brief under `tasks/` when one exists, or the canonical record it comes from.
 
@@ -30,7 +30,7 @@ Status: updated 2026-12-16 (decision 24 governs the columns and record-link rule
 | Operator data-quality scorecard (live on Streamlit Community Cloud) | Product | P1 | Running | [dashboard/README.md](../dashboard/README.md) |
 | Separate dev cloud project (OpenTofu + Neon dev) | Infra | P1 | Running | [infra/dev/main.tf](../infra/dev/main.tf) |
 | M2: Bronze / DuckLake batch loader (local CLI) | Product | P1 | Verified in dev | [specs/m2-bronze-lake.md](specs/m2-bronze-lake.md) |
-| M2 follow-up: Bronze Cloud Run Job (`Dockerfile.lake` + OpenTofu schedule + split `raw/layout`) | Product | P1 | Active | [m2-003-bronze-cloud-run-job](../tasks/m2-003-bronze-cloud-run-job.json) |
+| M2 follow-up: Bronze Cloud Run Job (`Dockerfile.lake` + OpenTofu schedule + split `raw/layout`) | Product | P1 | Verified in dev | [specs/m2-bronze-lake.md](specs/m2-bronze-lake.md#cloud-run-job-packaging-follow-up-2026-12-18) |
 | M3: contracts (Pydantic schemas + location-level publish parity) | Product | P2 | Planned | [roadmap, Order](roadmap.md#order) |
 | Transitions and gold marts | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |
 | Manual report | Product | P3 | Planned | [roadmap, Order](roadmap.md#order) |

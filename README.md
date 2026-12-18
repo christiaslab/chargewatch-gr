@@ -40,15 +40,17 @@ data-quality scorecard (source in [`dashboard/`](dashboard/)).
   before the write: upstream schema drift breaks downstream layers, never the archive.
 
 **M2 (Bronze / DuckLake) is implemented and verified in dev** (`packages/lake/`,
-`infra/dev/`):
+`packages/raw-layout/`, `Dockerfile.lake`, `infra/dev/`):
 
 - The local `chargewatch-lake` CLI batch loader processed two complete archived UTC days
   (`2026-12-14` and `2026-12-15`) in the isolated dev GCP project and dev Neon Postgres
   catalog, writing **2,957,880 dynamic rows** and **20,532 static rows** into **8
   Hive-partitioned Parquet files (43.25 MiB total)** with exact `bronze.ingest_manifest`
   parity and idempotent skip on repeat runs.
-- Next increment: containerised Cloud Run Job (`Dockerfile.lake`) and OpenTofu scheduling
-  in `infra/dev/`.
+- The containerised Cloud Run Job (`chargewatch-bronze-loader`, `Dockerfile.lake`, OpenTofu
+  job and paused daily scheduler in `infra/dev/`) passed live dev proof on `2026-12-17`
+  (`1,485,190` dynamic rows, `10,279` static rows, `4` Parquet files = `22.14 MiB`, repeat
+  run `skipped_up_to_date`, `0` warnings).
 
 ## Architecture
 
@@ -70,7 +72,7 @@ flowchart TD
     run -->|create-if-absent| gcs
     gcs -.->|write metrics| mon
 
-    lake["Bronze / DuckLake (dev CLI)<br/>Parquet on GCS · Neon catalog"]
+    lake["Bronze / DuckLake (dev Cloud Run Job)<br/>Parquet on GCS · Neon catalog"]
     contracts["Contracts (M3)<br/>Pydantic, orphans -> quarantine"]
     diff["Polars diff + SQLMesh<br/>status transitions (SCD-2)"]
     gold[("Neon Postgres<br/>gold schema")]
@@ -92,7 +94,7 @@ flowchart TD
 | Ingestion monitoring | Cloud Monitoring absence alert | **Running (prod)** |
 | Live dashboard | Streamlit Community Cloud: stale status + operator scorecard | **Running (prod)** |
 | Dev infrastructure | Dedicated dev GCP project (OpenTofu) + dev Neon project | **Running (dev)** |
-| Bronze lake | DuckLake (Neon Postgres catalog + GCS Parquet), `chargewatch-lake` | **Verified in dev** (Cloud Run Job next) |
+| Bronze lake | DuckLake (Neon Postgres catalog + GCS Parquet), `chargewatch-lake` | **Verified in dev** (Cloud Run Job + CLI) |
 | Contracts | Pydantic schemas, validated downstream of raw | Planned (M3) |
 | Transform & serving | Polars (SCD-2 transitions) + SQLMesh -> Neon gold schema | Planned |
 | Semantic layer & agents | In-repo metric definitions, NL->SQL agent, MCP server | Planned (M4-M6) |
@@ -106,7 +108,7 @@ Every architectural choice and its reversal trigger live in
 | Path | Contents |
 |---|---|
 | `src/chargewatch/logger/` | Production FastAPI logger service: slot naming, fetch, create-if-absent GCS store |
-| `src/chargewatch/raw/` | Stdlib-only canonical raw object layout shared by logger and lake |
+| `packages/raw-layout/` | Stdlib-only canonical raw object layout (`chargewatch_raw`) shared by logger and lake |
 | `packages/lake/` | `chargewatch-lake` M2 Bronze / DuckLake batch loader, CLI, and offline tests |
 | `dashboard/` | Standalone Streamlit app ([live](https://chargewatch-gr.streamlit.app)) and tests |
 | `infra/dev/` | OpenTofu configuration for the isolated dev GCP project |
@@ -149,10 +151,10 @@ bucket hardening and least-privilege IAM over `infra/dev/`; `tools/pr_secret_sca
 scans PR diffs and weekly full-repo snapshots for secrets and credential-bearing DB URIs;
 and `scripts/verify_kit.py` verifies repository policies and commit hygiene.
 
-Rules and contributor workflow live in [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md),
-[`CONTRIBUTING.md`](CONTRIBUTING.md), [`GLOSSARY.md`](GLOSSARY.md), and
-[`SECURITY.md`](SECURITY.md). Deployed revisions and archive gaps are recorded in
-[`docs/operations.md`](docs/operations.md).
+Rules and contributor workflow live in [`AGENTS.md`](AGENTS.md) (imported by
+[`CLAUDE.md`](CLAUDE.md)), [`CONTRIBUTING.md`](CONTRIBUTING.md),
+[`GLOSSARY.md`](GLOSSARY.md), and [`SECURITY.md`](SECURITY.md). Deployed revisions and
+archive gaps are recorded in [`docs/operations.md`](docs/operations.md).
 
 ## Data source and licence
 

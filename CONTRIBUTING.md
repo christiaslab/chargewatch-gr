@@ -12,9 +12,9 @@ Thanks for helping. Read this once before your first pull request.
 - **Raw is immutable.** Nothing ever mutates or deletes objects in the raw bucket.
 - **No secrets in the repository.** Credentials live in Secret Manager. Push protection
   rejects pushes that contain known secret formats; do not work around it.
-- **Locked choices stay locked.** The stack in `CLAUDE.md` changes only with a new entry
+- **Locked choices stay locked.** The stack in `AGENTS.md` changes only with a new entry
   in `docs/decisions.md` that records the reason.
-- **Data rules are tested.** Every rule in `CLAUDE.md` under *Data rules* comes from a
+- **Data rules are tested.** Every rule in `AGENTS.md` under *Data rules* comes from a
   defect in the live feed (`docs/data-notes.md`) and gets a test with a real fixture.
 
 ## Setup
