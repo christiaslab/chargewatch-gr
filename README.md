@@ -100,8 +100,8 @@ flowchart TD
 | Semantic layer & agents | In-repo metric definitions, NL->SQL agent, MCP server | Planned (M4-M6) |
 
 Every architectural choice and its reversal trigger live in
-[`docs/decisions.md`](docs/decisions.md); milestone order lives in
-[`docs/roadmap.md`](docs/roadmap.md) and [`docs/BACKLOG.md`](docs/BACKLOG.md).
+[`docs/decisions.md`](docs/decisions.md); shipped milestones live in
+[`CHANGELOG.md`](CHANGELOG.md).
 
 ## Repository layout
 
@@ -114,7 +114,7 @@ Every architectural choice and its reversal trigger live in
 | `infra/dev/` | OpenTofu configuration for the isolated dev GCP project |
 | `scripts/` & `tools/` | Prod setup/deploy/monitoring scripts, logger health analyzer, secret scanner |
 | `tests/` | Logger, layout, IaC guard, security scanner, and project guardrail tests |
-| `docs/` | Decisions, roadmap, backlog, data notes, M1/M2 specs, operations record |
+| `docs/` | Architecture decisions, data notes, and technical specifications |
 
 ## Running locally
 
@@ -153,8 +153,8 @@ and `scripts/verify_kit.py` verifies repository policies and commit hygiene.
 
 Rules and contributor workflow live in [`AGENTS.md`](AGENTS.md) (imported by
 [`CLAUDE.md`](CLAUDE.md)), [`CONTRIBUTING.md`](CONTRIBUTING.md),
-[`GLOSSARY.md`](GLOSSARY.md), and [`SECURITY.md`](SECURITY.md). Deployed revisions and
-archive gaps are recorded in [`docs/operations.md`](docs/operations.md).
+[`GLOSSARY.md`](GLOSSARY.md), [`CHANGELOG.md`](CHANGELOG.md), and
+[`SECURITY.md`](SECURITY.md).
 
 ## Data source and licence
 

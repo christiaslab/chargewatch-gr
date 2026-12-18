@@ -4,7 +4,7 @@ Status: installed from the PAES portable kit (`adapters/KIT_NOTICE.md`), unified
 project rules; edit freely, this file belongs to chargewatch-gr. `CLAUDE.md` imports this
 file via `@AGENTS.md` so every agent reads the same rules.
 
-Analytics over Greek EV-charging open data. Status and work order: `docs/BACKLOG.md`.
+Analytics over Greek EV-charging open data. Shipped milestones: `CHANGELOG.md`.
 The stack and the reason for every choice: `docs/decisions.md`. Change a locked choice only
 with a new entry there. Domain terms: `GLOSSARY.md`.
 
@@ -40,7 +40,7 @@ the conflict instead.
 The dynamic feed is a snapshot, not a history: whatever the logger misses is lost for good.
 Nothing may compromise the continuity of ingestion; when in doubt, keep the logger running.
 Raw is immutable: never change or delete anything in the raw bucket, by code or by hand.
-Read `docs/operations.md` before analysing raw: its gaps are permanent.
+Archive gaps are permanent and must be accounted for in downstream analytics.
 
 ## Hard rules
 
@@ -70,7 +70,7 @@ real fixture.
 - **Explicit write scope.** Write only inside the declared files and directories.
 - **Verification before completion.** A claim that work was done is not evidence. Run the verification commands above and quote the results.
 - **Concise reports.** Lead with the outcome and the verification result, then what changed and what remains.
-- **Commits.** The body says only why. The author is whoever did the work (decision 18). No attribution trailers or generated-by lines; technical provenance goes in the body. Enable hooks with `git config core.hooksPath .githooks`.
+- **Commits.** The body says only why. The author is whoever did the work. No attribution trailers or generated-by lines; technical provenance goes in the body. Enable hooks with `git config core.hooksPath .githooks`.
 
 ## Enforcement
 

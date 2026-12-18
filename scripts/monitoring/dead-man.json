@@ -22,6 +22,6 @@
   ],
   "documentation": {
     "mimeType": "text/markdown",
-    "content": "The logger's failure mode is silence, not an error: this fires when the raw bucket has gone 30 minutes with no successful `WriteObject` call, meaning the archive has stopped growing even though nothing necessarily crashed. Check Cloud Run request logs for the `chargewatch-logger` service first, then Cloud Scheduler job history for `chargewatch-logger-dynamic` / `chargewatch-logger-static`.\n\nThe `method=\"WriteObject\"` filter and alert incident lifecycle were verified against real traffic during the 2026-11-23 upstream outage (see `docs/operations.md`). Never pause production Scheduler jobs to test this alert."
+    "content": "The logger's failure mode is silence, not an error: this fires when the raw bucket has gone 30 minutes with no successful `WriteObject` call, meaning the archive has stopped growing even though nothing necessarily crashed. Check Cloud Run request logs for the `chargewatch-logger` service first, then Cloud Scheduler job history for `chargewatch-logger-dynamic` / `chargewatch-logger-static`.\n\nThe `method=\"WriteObject\"` filter and alert incident lifecycle were verified against real traffic during the 2026-11-23 upstream outage. Never pause production Scheduler jobs to test this alert."
   }
 }
