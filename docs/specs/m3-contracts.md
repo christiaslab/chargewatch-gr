@@ -1,6 +1,6 @@
 # M3: Contracts spec
 
-*Status: approved by owner (2026-12-18). Implements M3 in `docs/roadmap.md` and resolves the location-level static publish parity edge cases noted in the 2026-12-16 audit. Read `AGENTS.md` and `GLOSSARY.md` first: their hard rules and domain terms bind every section below.*
+*Status: approved by owner (2026-12-18). Implements the M3 Contracts milestone and resolves the location-level static publish parity edge cases noted in the 2026-12-16 audit. Read `AGENTS.md` and `GLOSSARY.md` first: their hard rules and domain terms bind every section below.*
 
 ## 1. Goal
 
