@@ -1,4 +1,4 @@
-"""Command-line interface for ChargeWatch Bronze / DuckLake batch processing."""
+"""Command-line interface for ChargeWatch Bronze and M3 Contract batch processing."""
 
 from __future__ import annotations
 
@@ -16,8 +16,10 @@ from chargewatch_lake.bronze import (
     bronze_status,
     load_day,
 )
-from chargewatch_lake.catalog import connect_ducklake, init_bronze_schema
+from chargewatch_lake.catalog import connect_ducklake, init_lake_schemas
+from chargewatch_lake.contracts import ContractViolationError
 from chargewatch_lake.settings import LakeSettings
+from chargewatch_lake.validate import validate_day
 from chargewatch_raw.layout import Feed
 
 
@@ -38,11 +40,11 @@ def _parse_day(value: str) -> date:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="chargewatch-lake",
-        description="ChargeWatch Bronze / DuckLake batch loader",
+        description="ChargeWatch Bronze / DuckLake and M3 Contracts batch runner",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("init", help="Create the bronze schema and DuckLake tables idempotently")
+    sub.add_parser("init", help="Create bronze and quarantine schemas and DuckLake tables")
 
     load_parser = sub.add_parser("load", help="Load one UTC day from raw into Bronze DuckLake")
     load_parser.add_argument(
@@ -67,6 +69,28 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Optional local directory backing the raw archive instead of GCS",
+    )
+
+    validate_parser = sub.add_parser(
+        "validate",
+        help="Run M3 Pydantic contracts and populate DuckLake quarantine tables for one UTC day",
+    )
+    validate_parser.add_argument(
+        "--day",
+        required=True,
+        type=_parse_day,
+        help="UTC date to validate (YYYY-MM-DD, 'yesterday', or 'today')",
+    )
+    validate_parser.add_argument(
+        "--raw-dir",
+        type=Path,
+        default=None,
+        help="Optional local directory backing the raw archive instead of GCS",
+    )
+    validate_parser.add_argument(
+        "--bronze-only",
+        action="store_true",
+        help="Skip raw archive envelope checks and validate Bronze tables only",
     )
 
     status_parser = sub.add_parser("status", help="Show recent Bronze load status")
@@ -97,12 +121,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     con = connect_ducklake(catalog_target, settings.lake_data_path)
     try:
         if args.command == "init":
-            init_bronze_schema(con)
+            init_lake_schemas(con)
             print(json.dumps({"event": "bronze_init", "status": "ok"}))
             return 0
 
         if args.command == "load":
-            init_bronze_schema(con)
+            init_lake_schemas(con)
             raw_store = _make_raw_store(settings, args.raw_dir)
             feeds: tuple[Feed, ...] = ("static", "dynamic") if args.feed == "all" else (args.feed,)
             for feed in feeds:
@@ -115,6 +139,32 @@ def main(argv: Sequence[str] | None = None) -> int:
                     force=args.force,
                 )
                 print(json.dumps({"event": "bronze_load", **result.to_dict()}))
+            return 0
+
+        if args.command == "validate":
+            init_lake_schemas(con)
+            raw_store = None if args.bronze_only else _make_raw_store(settings, args.raw_dir)
+            try:
+                val_result = validate_day(
+                    con,
+                    args.day,
+                    raw_store=raw_store,
+                    raw_prefix=settings.raw_prefix,
+                )
+            except ContractViolationError as exc:
+                print(
+                    json.dumps(
+                        {
+                            "event": "m3_validate",
+                            "day": args.day.isoformat(),
+                            "status": "failed_contract",
+                            "error": str(exc),
+                        }
+                    ),
+                    file=sys.stderr,
+                )
+                return 1
+            print(json.dumps({"event": "m3_validate", **val_result.to_dict()}))
             return 0
 
         if args.command == "status":

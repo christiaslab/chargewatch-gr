@@ -266,3 +266,42 @@ def test_feed_mismatch_raises_value_error():
         extract_dynamic(sta_obj, b"")
     with pytest.raises(ValueError, match="static"):
         extract_static(dyn_obj, b"")
+
+
+def test_static_locations_preserve_zero_evse_and_resolve_publish_conflicts():
+    raw_obj = RawObject(feed="static", slot=datetime(2026, 12, 6, 3, 0, tzinfo=UTC))
+    payload = {
+        "Locations": [
+            {
+                "id": "LOC-ZERO",
+                "party_id": "PPC",
+                "publish": False,
+                "evses": [],
+            },
+            {
+                "id": "LOC-CONFLICT",
+                "party_id": "NRG",
+                "publish": True,
+                "evses": [{"uid": "E1", "connectors": []}],
+            },
+            {
+                "id": "LOC-CONFLICT",
+                "party_id": "NRG",
+                "publish": "false",
+                "evses": [{"uid": "E1", "connectors": []}, {"uid": "E2", "connectors": []}],
+            },
+        ]
+    }
+    result = extract_static(raw_obj, _zip_json(payload))
+
+    by_loc = {loc.location_id: loc for loc in result.locations}
+    assert set(by_loc) == {"LOC-ZERO", "LOC-CONFLICT"}
+    assert by_loc["LOC-ZERO"].publish is False
+    assert by_loc["LOC-ZERO"].publish_conflict is False
+    assert by_loc["LOC-ZERO"].evse_count == 0
+
+    assert by_loc["LOC-CONFLICT"].publish is False
+    assert by_loc["LOC-CONFLICT"].publish_conflict is True
+    assert by_loc["LOC-CONFLICT"].evse_count == 2
+    assert all(r.publish is False for r in result.rows if r.location_id == "LOC-CONFLICT")
+    assert result.duplicate_evse_count == 1

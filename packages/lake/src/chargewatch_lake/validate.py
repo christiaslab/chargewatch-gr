@@ -1,0 +1,614 @@
+"""M3 contract validation, static/dynamic outer join, and DuckLake quarantine writer."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from typing import Any, Literal
+
+import duckdb
+import pyarrow as pa
+
+from chargewatch_lake.bronze import RawStore, discover_day_objects
+from chargewatch_lake.catalog import BRONZE_SCHEMA, CATALOG_ALIAS, QUARANTINE_SCHEMA
+from chargewatch_lake.contracts import (
+    ContractViolationError,
+    DisjointFeedsContractError,
+    ViolationRecord,
+    check_dynamic_evse,
+    check_static_evse,
+    check_static_location,
+    validate_raw_envelope,
+)
+from chargewatch_raw.layout import DEFAULT_PREFIX
+
+ValidationStatus = Literal["passed", "passed_with_quarantine", "skipped_empty"]
+
+__all__ = [
+    "DayValidationResult",
+    "ValidationStatus",
+    "validate_day",
+]
+
+_UNMATCHED_ARROW_SCHEMA = pa.schema(
+    [
+        pa.field("dt", pa.date32(), nullable=False),
+        pa.field("side", pa.string(), nullable=False),
+        pa.field("reason", pa.string(), nullable=False),
+        pa.field("location_id", pa.string(), nullable=False),
+        pa.field("evse_uid", pa.string(), nullable=True),
+        pa.field("party_id", pa.string(), nullable=True),
+        pa.field("first_slot_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+        pa.field("last_slot_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+        pa.field("slot_count", pa.int32(), nullable=False),
+        pa.field("recorded_at_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+    ]
+)
+
+_VIOLATIONS_ARROW_SCHEMA = pa.schema(
+    [
+        pa.field("dt", pa.date32(), nullable=False),
+        pa.field("feed", pa.string(), nullable=False),
+        pa.field("entity_type", pa.string(), nullable=False),
+        pa.field("rule", pa.string(), nullable=False),
+        pa.field("location_id", pa.string(), nullable=False),
+        pa.field("evse_uid", pa.string(), nullable=True),
+        pa.field("party_id", pa.string(), nullable=True),
+        pa.field("observed_value", pa.string(), nullable=True),
+        pa.field("detail", pa.string(), nullable=False),
+        pa.field("occurrence_count", pa.int32(), nullable=False),
+        pa.field("recorded_at_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+    ]
+)
+
+_RUNS_ARROW_SCHEMA = pa.schema(
+    [
+        pa.field("dt", pa.date32(), nullable=False),
+        pa.field("status", pa.string(), nullable=False),
+        pa.field("static_locations_total", pa.int64(), nullable=False),
+        pa.field("static_unpublished_locations", pa.int64(), nullable=False),
+        pa.field("static_publish_conflicts", pa.int64(), nullable=False),
+        pa.field("dynamic_published_charge_points", pa.int64(), nullable=False),
+        pa.field("dynamic_only_count", pa.int64(), nullable=False),
+        pa.field("static_only_count", pa.int64(), nullable=False),
+        pa.field("violation_count", pa.int64(), nullable=False),
+        pa.field("bronze_duplicate_evse_count", pa.int64(), nullable=False),
+        pa.field("bronze_dropped_key_count", pa.int64(), nullable=False),
+        pa.field("validated_at_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+    ]
+)
+
+
+@dataclass(frozen=True)
+class DayValidationResult:
+    """Structured summary for one UTC day M3 contract validation run."""
+
+    day: date
+    status: ValidationStatus
+    static_locations_total: int
+    static_unpublished_locations: int
+    static_publish_conflicts: int
+    dynamic_published_charge_points: int
+    dynamic_only_count: int
+    static_only_count: int
+    violation_count: int
+    bronze_duplicate_evse_count: int
+    bronze_dropped_key_count: int
+    duration_ms: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "day": self.day.isoformat(),
+            "status": self.status,
+            "static_locations_total": self.static_locations_total,
+            "static_unpublished_locations": self.static_unpublished_locations,
+            "static_publish_conflicts": self.static_publish_conflicts,
+            "dynamic_published_charge_points": self.dynamic_published_charge_points,
+            "dynamic_only_count": self.dynamic_only_count,
+            "static_only_count": self.static_only_count,
+            "violation_count": self.violation_count,
+            "bronze_duplicate_evse_count": self.bronze_duplicate_evse_count,
+            "bronze_dropped_key_count": self.bronze_dropped_key_count,
+            "duration_ms": self.duration_ms,
+        }
+
+
+def _validate_raw_day_envelopes(raw_store: RawStore, day: date, raw_prefix: str) -> None:
+    static_objs = discover_day_objects(raw_store, "static", day, raw_prefix=raw_prefix)
+    for obj in static_objs:
+        validate_raw_envelope("static", raw_store.read_bytes(obj.name))
+
+    dynamic_objs = discover_day_objects(raw_store, "dynamic", day, raw_prefix=raw_prefix)
+    if dynamic_objs:
+        sampled = [dynamic_objs[0]]
+        if len(dynamic_objs) > 1:
+            sampled.append(dynamic_objs[-1])
+        for obj in sampled:
+            validate_raw_envelope("dynamic", raw_store.read_bytes(obj.name))
+
+
+def _unmatched_to_arrow(
+    day: date,
+    rows: Sequence[tuple[Any, ...]],
+    recorded_at: datetime,
+) -> pa.Table:
+    return pa.Table.from_pydict(
+        {
+            "dt": [day] * len(rows),
+            "side": [r[0] for r in rows],
+            "reason": [r[1] for r in rows],
+            "location_id": [r[2] for r in rows],
+            "evse_uid": [r[3] for r in rows],
+            "party_id": [r[4] for r in rows],
+            "first_slot_utc": [r[5] for r in rows],
+            "last_slot_utc": [r[6] for r in rows],
+            "slot_count": [int(r[7]) for r in rows],
+            "recorded_at_utc": [recorded_at] * len(rows),
+        },
+        schema=_UNMATCHED_ARROW_SCHEMA,
+    )
+
+
+def _violations_to_arrow(
+    day: date,
+    violations: Sequence[ViolationRecord],
+    recorded_at: datetime,
+) -> pa.Table:
+    return pa.Table.from_pydict(
+        {
+            "dt": [day] * len(violations),
+            "feed": [v.feed for v in violations],
+            "entity_type": [v.entity_type for v in violations],
+            "rule": [v.rule for v in violations],
+            "location_id": [v.location_id for v in violations],
+            "evse_uid": [v.evse_uid for v in violations],
+            "party_id": [v.party_id for v in violations],
+            "observed_value": [v.observed_value for v in violations],
+            "detail": [v.detail for v in violations],
+            "occurrence_count": [v.occurrence_count for v in violations],
+            "recorded_at_utc": [recorded_at] * len(violations),
+        },
+        schema=_VIOLATIONS_ARROW_SCHEMA,
+    )
+
+
+def _run_to_arrow(result: DayValidationResult, validated_at: datetime) -> pa.Table:
+    return pa.Table.from_pydict(
+        {
+            "dt": [result.day],
+            "status": [result.status],
+            "static_locations_total": [result.static_locations_total],
+            "static_unpublished_locations": [result.static_unpublished_locations],
+            "static_publish_conflicts": [result.static_publish_conflicts],
+            "dynamic_published_charge_points": [result.dynamic_published_charge_points],
+            "dynamic_only_count": [result.dynamic_only_count],
+            "static_only_count": [result.static_only_count],
+            "violation_count": [result.violation_count],
+            "bronze_duplicate_evse_count": [result.bronze_duplicate_evse_count],
+            "bronze_dropped_key_count": [result.bronze_dropped_key_count],
+            "validated_at_utc": [validated_at],
+        },
+        schema=_RUNS_ARROW_SCHEMA,
+    )
+
+
+def _deduplicate_violations(violations: Sequence[ViolationRecord]) -> list[ViolationRecord]:
+    merged: dict[tuple[Any, ...], ViolationRecord] = {}
+    for v in violations:
+        key = (v.feed, v.entity_type, v.rule, v.location_id, v.evse_uid, v.observed_value)
+        existing = merged.get(key)
+        if existing is None:
+            merged[key] = v
+        else:
+            merged[key] = ViolationRecord(
+                feed=existing.feed,
+                entity_type=existing.entity_type,
+                rule=existing.rule,
+                location_id=existing.location_id,
+                evse_uid=existing.evse_uid,
+                party_id=existing.party_id or v.party_id,
+                observed_value=existing.observed_value,
+                detail=existing.detail,
+                occurrence_count=existing.occurrence_count + v.occurrence_count,
+            )
+    return list(merged.values())
+
+
+def _write_quarantine_partition(
+    con: duckdb.DuckDBPyConnection,
+    *,
+    day: date,
+    unmatched_arrow: pa.Table,
+    violations_arrow: pa.Table,
+    run_arrow: pa.Table,
+    alias: str,
+) -> None:
+    q_schema = f"{alias}.{QUARANTINE_SCHEMA}"
+    unmatched_ref = f"{q_schema}.unmatched_charge_points"
+    violations_ref = f"{q_schema}.contract_violations"
+    runs_ref = f"{q_schema}.validation_runs"
+
+    con.register("_m3_unmatched", unmatched_arrow)
+    con.register("_m3_violations", violations_arrow)
+    con.register("_m3_run", run_arrow)
+    try:
+        con.execute("BEGIN TRANSACTION")
+        try:
+            con.execute(f"DELETE FROM {unmatched_ref} WHERE dt = ?", [day])
+            if unmatched_arrow.num_rows > 0:
+                con.execute(f"INSERT INTO {unmatched_ref} BY NAME SELECT * FROM _m3_unmatched")
+            con.execute(f"DELETE FROM {violations_ref} WHERE dt = ?", [day])
+            if violations_arrow.num_rows > 0:
+                con.execute(f"INSERT INTO {violations_ref} BY NAME SELECT * FROM _m3_violations")
+            con.execute(f"DELETE FROM {runs_ref} WHERE dt = ?", [day])
+            con.execute(f"INSERT INTO {runs_ref} BY NAME SELECT * FROM _m3_run")
+            con.execute("COMMIT")
+        except Exception:
+            try:
+                con.execute("ROLLBACK")
+            except duckdb.Error:
+                pass
+            raise
+    finally:
+        for view in ("_m3_unmatched", "_m3_violations", "_m3_run"):
+            try:
+                con.unregister(view)
+            except duckdb.Error:
+                pass
+
+
+def _fetch_one(
+    con: duckdb.DuckDBPyConnection,
+    sql: str,
+    params: Sequence[Any],
+) -> tuple[Any, ...]:
+    rows = con.execute(sql, list(params)).fetchall()
+    return rows[0]
+
+
+def validate_day(
+    con: duckdb.DuckDBPyConnection,
+    day: date,
+    *,
+    raw_store: RawStore | None = None,
+    raw_prefix: str = DEFAULT_PREFIX,
+    alias: str = CATALOG_ALIAS,
+) -> DayValidationResult:
+    """Run two-tier M3 contract validation for ``day`` and persist quarantine tables."""
+    started = time.monotonic()
+    b_schema = f"{alias}.{BRONZE_SCHEMA}"
+    dyn_ref = f"{b_schema}.dynamic_evse_snapshots"
+    sta_evse_ref = f"{b_schema}.static_evse_snapshots"
+    sta_loc_ref = f"{b_schema}.static_locations"
+    manifest_ref = f"{b_schema}.ingest_manifest"
+
+    if raw_store is not None:
+        _validate_raw_day_envelopes(raw_store, day, raw_prefix)
+
+    static_slot = _fetch_one(
+        con,
+        f"SELECT MAX(slot_utc) FROM {sta_loc_ref} WHERE dt = ?",
+        [day],
+    )[0]
+    dynamic_row_count = int(
+        _fetch_one(con, f"SELECT COUNT(*) FROM {dyn_ref} WHERE dt = ?", [day])[0]
+    )
+
+    validated_at = datetime.now(UTC)
+
+    if static_slot is None and dynamic_row_count == 0:
+        empty_result = DayValidationResult(
+            day=day,
+            status="skipped_empty",
+            static_locations_total=0,
+            static_unpublished_locations=0,
+            static_publish_conflicts=0,
+            dynamic_published_charge_points=0,
+            dynamic_only_count=0,
+            static_only_count=0,
+            violation_count=0,
+            bronze_duplicate_evse_count=0,
+            bronze_dropped_key_count=0,
+            duration_ms=int((time.monotonic() - started) * 1000),
+        )
+        _write_quarantine_partition(
+            con,
+            day=day,
+            unmatched_arrow=_unmatched_to_arrow(day, (), validated_at),
+            violations_arrow=_violations_to_arrow(day, (), validated_at),
+            run_arrow=_run_to_arrow(empty_result, validated_at),
+            alias=alias,
+        )
+        return empty_result
+
+    if static_slot is None and dynamic_row_count > 0:
+        raise ContractViolationError(
+            f"bronze.static_locations has no rows for {day.isoformat()} while "
+            f"{dynamic_row_count} dynamic rows exist; load static first"
+        )
+
+    if dynamic_row_count > 0:
+        overlap = int(
+            _fetch_one(
+                con,
+                f"""
+                SELECT COUNT(DISTINCT d.location_id)
+                FROM {dyn_ref} d
+                INNER JOIN {sta_loc_ref} s
+                    ON d.location_id = s.location_id
+                WHERE d.dt = ? AND s.dt = ? AND s.slot_utc = ?
+                """,
+                [day, day, static_slot],
+            )[0]
+        )
+        if overlap == 0:
+            raise DisjointFeedsContractError(
+                f"dynamic and static feeds share zero location_id values for {day.isoformat()}"
+            )
+
+    loc_totals = _fetch_one(
+        con,
+        f"""
+        SELECT
+            COUNT(*),
+            COALESCE(SUM(CASE WHEN publish IS FALSE THEN 1 ELSE 0 END), 0),
+            COALESCE(SUM(CASE WHEN publish_conflict THEN 1 ELSE 0 END), 0)
+        FROM {sta_loc_ref}
+        WHERE dt = ? AND slot_utc = ?
+        """,
+        [day, static_slot],
+    )
+    static_locations_total = int(loc_totals[0])
+    static_unpublished_locations = int(loc_totals[1])
+    static_publish_conflicts = int(loc_totals[2])
+
+    dynamic_published_charge_points = int(
+        _fetch_one(
+            con,
+            f"""
+            WITH latest_loc AS (
+                SELECT location_id, publish
+                FROM {sta_loc_ref}
+                WHERE dt = ? AND slot_utc = ?
+            ),
+            latest_evse AS (
+                SELECT e.location_id, e.evse_uid
+                FROM {sta_evse_ref} e
+                INNER JOIN latest_loc l ON e.location_id = l.location_id
+                WHERE e.dt = ? AND e.slot_utc = ? AND l.publish IS NOT FALSE
+            ),
+            dyn_points AS (
+                SELECT DISTINCT location_id, evse_uid
+                FROM {dyn_ref}
+                WHERE dt = ?
+            )
+            SELECT COUNT(*)
+            FROM dyn_points d
+            INNER JOIN latest_evse s
+                ON d.location_id = s.location_id AND d.evse_uid = s.evse_uid
+            """,
+            [day, static_slot, day, static_slot, day],
+        )[0]
+    )
+
+    unmatched_rows = con.execute(
+        f"""
+        WITH latest_loc AS (
+            SELECT location_id, party_id, publish, evse_count, slot_utc
+            FROM {sta_loc_ref}
+            WHERE dt = ? AND slot_utc = ?
+        ),
+        latest_evse AS (
+            SELECT e.location_id, e.evse_uid, e.party_id, e.slot_utc
+            FROM {sta_evse_ref} e
+            INNER JOIN latest_loc l ON e.location_id = l.location_id
+            WHERE e.dt = ? AND e.slot_utc = ? AND l.publish IS NOT FALSE
+        ),
+        dyn_agg AS (
+            SELECT
+                location_id,
+                evse_uid,
+                ANY_VALUE(party_id) AS party_id,
+                MIN(slot_utc) AS first_slot_utc,
+                MAX(slot_utc) AS last_slot_utc,
+                CAST(COUNT(DISTINCT slot_utc) AS INTEGER) AS slot_count
+            FROM {dyn_ref}
+            WHERE dt = ?
+            GROUP BY location_id, evse_uid
+        ),
+        dyn_locs AS (
+            SELECT DISTINCT location_id FROM dyn_agg
+        )
+        SELECT
+            'dynamic_only' AS side,
+            CASE
+                WHEN l.location_id IS NULL THEN 'dynamic_only_location'
+                ELSE 'dynamic_only_evse'
+            END AS reason,
+            d.location_id,
+            d.evse_uid,
+            d.party_id,
+            d.first_slot_utc,
+            d.last_slot_utc,
+            d.slot_count
+        FROM dyn_agg d
+        LEFT JOIN latest_loc l ON d.location_id = l.location_id
+        LEFT JOIN latest_evse s
+            ON d.location_id = s.location_id AND d.evse_uid = s.evse_uid
+        WHERE COALESCE(l.publish, TRUE) IS NOT FALSE
+          AND s.evse_uid IS NULL
+
+        UNION ALL
+
+        SELECT
+            'static_only' AS side,
+            'static_only_evse' AS reason,
+            s.location_id,
+            s.evse_uid,
+            s.party_id,
+            s.slot_utc AS first_slot_utc,
+            s.slot_utc AS last_slot_utc,
+            1 AS slot_count
+        FROM latest_evse s
+        LEFT JOIN dyn_agg d
+            ON s.location_id = d.location_id AND s.evse_uid = d.evse_uid
+        WHERE d.evse_uid IS NULL
+
+        UNION ALL
+
+        SELECT
+            'static_only' AS side,
+            'static_only_location_no_evses' AS reason,
+            l.location_id,
+            NULL AS evse_uid,
+            l.party_id,
+            l.slot_utc AS first_slot_utc,
+            l.slot_utc AS last_slot_utc,
+            1 AS slot_count
+        FROM latest_loc l
+        LEFT JOIN dyn_locs dl ON l.location_id = dl.location_id
+        WHERE l.publish IS NOT FALSE
+          AND l.evse_count = 0
+          AND dl.location_id IS NULL
+
+        ORDER BY side, reason, location_id, evse_uid
+        """,
+        [day, static_slot, day, static_slot, day],
+    ).fetchall()
+
+    violations: list[ViolationRecord] = []
+
+    static_loc_rows = con.execute(
+        f"""
+        SELECT location_id, party_id, publish, publish_conflict, latitude, longitude
+        FROM {sta_loc_ref}
+        WHERE dt = ? AND slot_utc = ?
+        """,
+        [day, static_slot],
+    ).fetchall()
+    for row in static_loc_rows:
+        violations.extend(
+            check_static_location(
+                {
+                    "location_id": row[0],
+                    "party_id": row[1],
+                    "publish": row[2],
+                    "publish_conflict": row[3],
+                    "latitude": row[4],
+                    "longitude": row[5],
+                }
+            )
+        )
+
+    static_evse_rows = con.execute(
+        f"""
+        SELECT location_id, evse_uid, party_id, connector_count, connectors_json
+        FROM {sta_evse_ref}
+        WHERE dt = ? AND slot_utc = ?
+        """,
+        [day, static_slot],
+    ).fetchall()
+    for row in static_evse_rows:
+        violations.extend(
+            check_static_evse(
+                {
+                    "location_id": row[0],
+                    "evse_uid": row[1],
+                    "party_id": row[2],
+                    "connector_count": row[3],
+                    "connectors_json": row[4],
+                }
+            )
+        )
+
+    distinct_dyn_rows = con.execute(
+        f"""
+        SELECT
+            location_id,
+            evse_uid,
+            party_id,
+            status,
+            connector_count,
+            has_tariff,
+            tariffs_json,
+            CAST(COUNT(*) AS INTEGER) AS occurrence_count
+        FROM {dyn_ref}
+        WHERE dt = ?
+        GROUP BY
+            location_id,
+            evse_uid,
+            party_id,
+            status,
+            connector_count,
+            has_tariff,
+            tariffs_json
+        """,
+        [day],
+    ).fetchall()
+    for row in distinct_dyn_rows:
+        violations.extend(
+            check_dynamic_evse(
+                {
+                    "location_id": row[0],
+                    "evse_uid": row[1],
+                    "party_id": row[2],
+                    "status": row[3],
+                    "connector_count": row[4],
+                    "has_tariff": row[5],
+                    "tariffs_json": row[6],
+                },
+                occurrence_count=int(row[7]),
+            )
+        )
+
+    dedup_violations = _deduplicate_violations(violations)
+
+    manifest_totals = _fetch_one(
+        con,
+        f"""
+        SELECT
+            COALESCE(SUM(duplicate_evse_count), 0),
+            COALESCE(SUM(dropped_invalid_key_count), 0)
+        FROM {manifest_ref}
+        WHERE dt = ?
+        """,
+        [day],
+    )
+    bronze_dup_count = int(manifest_totals[0])
+    bronze_dropped_count = int(manifest_totals[1])
+
+    dynamic_only_count = sum(1 for row in unmatched_rows if row[0] == "dynamic_only")
+    static_only_count = sum(1 for row in unmatched_rows if row[0] == "static_only")
+    violation_count = len(dedup_violations)
+    status: ValidationStatus = (
+        "passed_with_quarantine"
+        if (dynamic_only_count + static_only_count + violation_count) > 0
+        else "passed"
+    )
+
+    result = DayValidationResult(
+        day=day,
+        status=status,
+        static_locations_total=static_locations_total,
+        static_unpublished_locations=static_unpublished_locations,
+        static_publish_conflicts=static_publish_conflicts,
+        dynamic_published_charge_points=dynamic_published_charge_points,
+        dynamic_only_count=dynamic_only_count,
+        static_only_count=static_only_count,
+        violation_count=violation_count,
+        bronze_duplicate_evse_count=bronze_dup_count,
+        bronze_dropped_key_count=bronze_dropped_count,
+        duration_ms=int((time.monotonic() - started) * 1000),
+    )
+
+    _write_quarantine_partition(
+        con,
+        day=day,
+        unmatched_arrow=_unmatched_to_arrow(day, unmatched_rows, validated_at),
+        violations_arrow=_violations_to_arrow(day, dedup_violations, validated_at),
+        run_arrow=_run_to_arrow(result, validated_at),
+        alias=alias,
+    )
+    return result

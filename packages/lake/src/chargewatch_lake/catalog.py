@@ -1,4 +1,4 @@
-"""DuckLake catalog attachment, security validation, and Bronze DDL."""
+"""DuckLake catalog attachment, security validation, and lake DDL."""
 
 from __future__ import annotations
 
@@ -9,9 +9,14 @@ import duckdb
 
 CATALOG_ALIAS = "cw"
 BRONZE_SCHEMA = "bronze"
+QUARANTINE_SCHEMA = "quarantine"
 DYNAMIC_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.dynamic_evse_snapshots"
 STATIC_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.static_evse_snapshots"
+STATIC_LOCATIONS_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.static_locations"
 MANIFEST_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.ingest_manifest"
+QUARANTINE_UNMATCHED_TABLE = f"{CATALOG_ALIAS}.{QUARANTINE_SCHEMA}.unmatched_charge_points"
+QUARANTINE_VIOLATIONS_TABLE = f"{CATALOG_ALIAS}.{QUARANTINE_SCHEMA}.contract_violations"
+QUARANTINE_RUNS_TABLE = f"{CATALOG_ALIAS}.{QUARANTINE_SCHEMA}.validation_runs"
 
 _ALLOWED_SSLMODES = frozenset({"require", "verify-ca", "verify-full"})
 _PW_FIELD = "pass" + "word"
@@ -27,9 +32,16 @@ __all__ = [
     "CatalogConfigError",
     "DYNAMIC_TABLE",
     "MANIFEST_TABLE",
+    "QUARANTINE_RUNS_TABLE",
+    "QUARANTINE_SCHEMA",
+    "QUARANTINE_UNMATCHED_TABLE",
+    "QUARANTINE_VIOLATIONS_TABLE",
+    "STATIC_LOCATIONS_TABLE",
     "STATIC_TABLE",
     "connect_ducklake",
     "init_bronze_schema",
+    "init_lake_schemas",
+    "init_quarantine_schema",
     "redact_catalog_uri",
     "validate_postgres_catalog_url",
 ]
@@ -46,7 +58,6 @@ def redact_catalog_uri(uri: str) -> str:
 
 
 def _scrub_secret_values(text: str, raw_target: str) -> str:
-    """Redact URI/KV credentials and any literal password extracted from ``raw_target``."""
     redacted = redact_catalog_uri(text)
     if is_postgres_url(raw_target):
         parts = urlsplit(raw_target.strip())
@@ -110,8 +121,6 @@ def _load_extension(con: duckdb.DuckDBPyConnection, name: str) -> None:
 def _register_gcs_filesystem(con: duckdb.DuckDBPyConnection) -> None:
     import gcsfs
 
-    # Disable gcsfs experimental adaptive prefetching (default in 2026.12.0),
-    # whose background PrefetchProducer tasks warn on DuckDB handle close.
     con.register_filesystem(gcsfs.GCSFileSystem(cache_type="readahead"))
 
 
@@ -121,13 +130,7 @@ def connect_ducklake(
     *,
     alias: str = CATALOG_ALIAS,
 ) -> duckdb.DuckDBPyConnection:
-    """Open a DuckDB connection in UTC with the DuckLake catalog attached.
-
-    Sets ``DATA_INLINING_ROW_LIMIT 0`` so every write lands as Parquet under
-    ``data_path`` rather than inlining rows into the metadata database.
-    When ``data_path`` starts with ``gs://``, registers ``gcsfs.GCSFileSystem``
-    for IAM/ADC authentication without static HMAC keys.
-    """
+    """Open a DuckDB connection in UTC with the DuckLake catalog attached."""
     cleaned_target = catalog_target.strip()
     cleaned_data_path = data_path.strip()
     if not cleaned_target:
@@ -183,6 +186,7 @@ def init_bronze_schema(
     schema_ref = f"{alias}.{BRONZE_SCHEMA}"
     dynamic_ref = f"{schema_ref}.dynamic_evse_snapshots"
     static_ref = f"{schema_ref}.static_evse_snapshots"
+    static_loc_ref = f"{schema_ref}.static_locations"
     manifest_ref = f"{schema_ref}.ingest_manifest"
 
     con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema_ref}")
@@ -234,6 +238,28 @@ def init_bronze_schema(
 
     con.execute(
         f"""
+        CREATE TABLE IF NOT EXISTS {static_loc_ref} (
+            dt DATE NOT NULL,
+            slot_utc TIMESTAMPTZ NOT NULL,
+            source_object VARCHAR NOT NULL,
+            location_id VARCHAR NOT NULL,
+            country_code VARCHAR,
+            party_id VARCHAR,
+            publish BOOLEAN,
+            publish_conflict BOOLEAN NOT NULL,
+            evse_count INTEGER NOT NULL,
+            city_raw VARCHAR,
+            latitude DOUBLE,
+            longitude DOUBLE,
+            parking_type VARCHAR,
+            energy_mix_json VARCHAR
+        )
+        """
+    )
+    con.execute(f"ALTER TABLE {static_loc_ref} SET PARTITIONED BY (dt)")
+
+    con.execute(
+        f"""
         CREATE TABLE IF NOT EXISTS {manifest_ref} (
             dt DATE NOT NULL,
             feed VARCHAR NOT NULL,
@@ -247,3 +273,83 @@ def init_bronze_schema(
         """
     )
     con.execute(f"ALTER TABLE {manifest_ref} SET PARTITIONED BY (dt)")
+
+
+def init_quarantine_schema(
+    con: duckdb.DuckDBPyConnection,
+    *,
+    alias: str = CATALOG_ALIAS,
+) -> None:
+    """Idempotently create the M3 quarantine schema and partitioned DuckLake tables."""
+    schema_ref = f"{alias}.{QUARANTINE_SCHEMA}"
+    unmatched_ref = f"{schema_ref}.unmatched_charge_points"
+    violations_ref = f"{schema_ref}.contract_violations"
+    runs_ref = f"{schema_ref}.validation_runs"
+
+    con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema_ref}")
+    con.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {unmatched_ref} (
+            dt DATE NOT NULL,
+            side VARCHAR NOT NULL,
+            reason VARCHAR NOT NULL,
+            location_id VARCHAR NOT NULL,
+            evse_uid VARCHAR,
+            party_id VARCHAR,
+            first_slot_utc TIMESTAMPTZ NOT NULL,
+            last_slot_utc TIMESTAMPTZ NOT NULL,
+            slot_count INTEGER NOT NULL,
+            recorded_at_utc TIMESTAMPTZ NOT NULL
+        )
+        """
+    )
+    con.execute(f"ALTER TABLE {unmatched_ref} SET PARTITIONED BY (dt)")
+
+    con.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {violations_ref} (
+            dt DATE NOT NULL,
+            feed VARCHAR NOT NULL,
+            entity_type VARCHAR NOT NULL,
+            rule VARCHAR NOT NULL,
+            location_id VARCHAR NOT NULL,
+            evse_uid VARCHAR,
+            party_id VARCHAR,
+            observed_value VARCHAR,
+            detail VARCHAR NOT NULL,
+            occurrence_count INTEGER NOT NULL,
+            recorded_at_utc TIMESTAMPTZ NOT NULL
+        )
+        """
+    )
+    con.execute(f"ALTER TABLE {violations_ref} SET PARTITIONED BY (dt)")
+
+    con.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {runs_ref} (
+            dt DATE NOT NULL,
+            status VARCHAR NOT NULL,
+            static_locations_total BIGINT NOT NULL,
+            static_unpublished_locations BIGINT NOT NULL,
+            static_publish_conflicts BIGINT NOT NULL,
+            dynamic_published_charge_points BIGINT NOT NULL,
+            dynamic_only_count BIGINT NOT NULL,
+            static_only_count BIGINT NOT NULL,
+            violation_count BIGINT NOT NULL,
+            bronze_duplicate_evse_count BIGINT NOT NULL,
+            bronze_dropped_key_count BIGINT NOT NULL,
+            validated_at_utc TIMESTAMPTZ NOT NULL
+        )
+        """
+    )
+    con.execute(f"ALTER TABLE {runs_ref} SET PARTITIONED BY (dt)")
+
+
+def init_lake_schemas(
+    con: duckdb.DuckDBPyConnection,
+    *,
+    alias: str = CATALOG_ALIAS,
+) -> None:
+    """Idempotently create both Bronze and M3 quarantine schemas."""
+    init_bronze_schema(con, alias=alias)
+    init_quarantine_schema(con, alias=alias)

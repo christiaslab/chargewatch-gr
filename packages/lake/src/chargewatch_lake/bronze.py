@@ -16,6 +16,7 @@ from chargewatch_lake.catalog import BRONZE_SCHEMA, CATALOG_ALIAS
 from chargewatch_lake.extract import (
     DynamicEvseRow,
     StaticEvseRow,
+    StaticLocationRow,
     extract_dynamic,
     extract_static,
 )
@@ -35,6 +36,7 @@ __all__ = [
     "LocalRawStore",
     "RawStore",
     "bronze_status",
+    "discover_day_objects",
     "load_day",
 ]
 
@@ -78,6 +80,25 @@ _STATIC_ARROW_SCHEMA = pa.schema(
     ]
 )
 
+_STATIC_LOCATIONS_ARROW_SCHEMA = pa.schema(
+    [
+        pa.field("dt", pa.date32(), nullable=False),
+        pa.field("slot_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+        pa.field("source_object", pa.string(), nullable=False),
+        pa.field("location_id", pa.string(), nullable=False),
+        pa.field("country_code", pa.string(), nullable=True),
+        pa.field("party_id", pa.string(), nullable=True),
+        pa.field("publish", pa.bool_(), nullable=True),
+        pa.field("publish_conflict", pa.bool_(), nullable=False),
+        pa.field("evse_count", pa.int32(), nullable=False),
+        pa.field("city_raw", pa.string(), nullable=True),
+        pa.field("latitude", pa.float64(), nullable=True),
+        pa.field("longitude", pa.float64(), nullable=True),
+        pa.field("parking_type", pa.string(), nullable=True),
+        pa.field("energy_mix_json", pa.string(), nullable=True),
+    ]
+)
+
 _MANIFEST_ARROW_SCHEMA = pa.schema(
     [
         pa.field("dt", pa.date32(), nullable=False),
@@ -95,13 +116,9 @@ _MANIFEST_ARROW_SCHEMA = pa.schema(
 class RawStore(Protocol):
     """Read-only seam over the raw archive (GCS in dev/prod, local directory in tests)."""
 
-    def list_names(self, prefix: str) -> Iterable[str]:
-        """Yield object names beginning with ``prefix``."""
-        ...
+    def list_names(self, prefix: str) -> Iterable[str]: ...
 
-    def read_bytes(self, name: str) -> bytes:
-        """Return raw object bytes for ``name`` without mutating the store."""
-        ...
+    def read_bytes(self, name: str) -> bytes: ...
 
 
 class LocalRawStore:
@@ -163,9 +180,10 @@ class DayLoadResult:
     duplicate_evse_count: int
     dropped_invalid_key_count: int
     duration_ms: int
+    locations_written: int = 0
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "day": self.day.isoformat(),
             "feed": self.feed,
             "status": self.status,
@@ -175,6 +193,9 @@ class DayLoadResult:
             "dropped_invalid_key_count": self.dropped_invalid_key_count,
             "duration_ms": self.duration_ms,
         }
+        if self.feed == "static":
+            payload["locations_written"] = self.locations_written
+        return payload
 
 
 def _dynamic_rows_to_arrow(rows: Sequence[DynamicEvseRow]) -> pa.Table:
@@ -223,6 +244,28 @@ def _static_rows_to_arrow(rows: Sequence[StaticEvseRow]) -> pa.Table:
     )
 
 
+def _static_locations_to_arrow(rows: Sequence[StaticLocationRow]) -> pa.Table:
+    return pa.Table.from_pydict(
+        {
+            "dt": [r.dt for r in rows],
+            "slot_utc": [r.slot_utc for r in rows],
+            "source_object": [r.source_object for r in rows],
+            "location_id": [r.location_id for r in rows],
+            "country_code": [r.country_code for r in rows],
+            "party_id": [r.party_id for r in rows],
+            "publish": [r.publish for r in rows],
+            "publish_conflict": [r.publish_conflict for r in rows],
+            "evse_count": [r.evse_count for r in rows],
+            "city_raw": [r.city_raw for r in rows],
+            "latitude": [r.latitude for r in rows],
+            "longitude": [r.longitude for r in rows],
+            "parking_type": [r.parking_type for r in rows],
+            "energy_mix_json": [r.energy_mix_json for r in rows],
+        },
+        schema=_STATIC_LOCATIONS_ARROW_SCHEMA,
+    )
+
+
 def _manifest_rows_to_arrow(entries: Sequence[dict[str, Any]]) -> pa.Table:
     return pa.Table.from_pydict(
         {
@@ -239,13 +282,14 @@ def _manifest_rows_to_arrow(entries: Sequence[dict[str, Any]]) -> pa.Table:
     )
 
 
-def _discover_day_objects(
+def discover_day_objects(
     raw_store: RawStore,
     feed: Feed,
     day: date,
     *,
-    raw_prefix: str,
+    raw_prefix: str = DEFAULT_PREFIX,
 ) -> list[RawObject]:
+    """Return sorted canonical RawObject entries for (feed, day)."""
     prefix = listing_prefix(feed, day=day, prefix=raw_prefix)
     names = raw_store.list_names(prefix)
     parsed = [
@@ -272,15 +316,14 @@ def _existing_manifest_objects(
     return [row[0] for row in rows]
 
 
-def _create_temp_stage(
-    con: duckdb.DuckDBPyConnection,
-    target_ref: str,
-    manifest_ref: str,
-) -> None:
-    con.execute(f"CREATE OR REPLACE TEMP TABLE _stage_rows AS SELECT * FROM {target_ref} LIMIT 0")
-    con.execute(
-        f"CREATE OR REPLACE TEMP TABLE _stage_manifest AS SELECT * FROM {manifest_ref} LIMIT 0"
-    )
+def _append_arrow(con: duckdb.DuckDBPyConnection, table_name: str, batch: pa.Table) -> None:
+    if batch.num_rows == 0:
+        return
+    con.register("_incoming_batch", batch)
+    try:
+        con.execute(f"INSERT INTO {table_name} BY NAME SELECT * FROM _incoming_batch")
+    finally:
+        con.unregister("_incoming_batch")
 
 
 def load_day(
@@ -293,12 +336,7 @@ def load_day(
     force: bool = False,
     alias: str = CATALOG_ALIAS,
 ) -> DayLoadResult:
-    """Idempotently load one UTC day for ``feed`` into Bronze DuckLake tables.
-
-    Streams raw objects one at a time into local DuckDB temp staging tables so
-    memory stays bounded across 144 dynamic snapshots per day, then replaces
-    the day partition and its manifest rows inside one DuckLake transaction.
-    """
+    """Idempotently load one UTC day for ``feed`` into Bronze DuckLake tables."""
     started = time.monotonic()
     schema_ref = f"{alias}.{BRONZE_SCHEMA}"
     target_ref = (
@@ -306,9 +344,10 @@ def load_day(
         if feed == "dynamic"
         else f"{schema_ref}.static_evse_snapshots"
     )
+    static_loc_ref = f"{schema_ref}.static_locations"
     manifest_ref = f"{schema_ref}.ingest_manifest"
 
-    discovered = _discover_day_objects(raw_store, feed, day, raw_prefix=raw_prefix)
+    discovered = discover_day_objects(raw_store, feed, day, raw_prefix=raw_prefix)
     if not discovered:
         return DayLoadResult(
             day=day,
@@ -342,10 +381,19 @@ def load_day(
             f"{missing_count} missing); pass --force to replace"
         )
 
-    _create_temp_stage(con, target_ref, manifest_ref)
+    con.execute(f"CREATE OR REPLACE TEMP TABLE _stage_rows AS SELECT * FROM {target_ref} LIMIT 0")
+    con.execute(
+        f"CREATE OR REPLACE TEMP TABLE _stage_manifest AS SELECT * FROM {manifest_ref} LIMIT 0"
+    )
+    if feed == "static":
+        con.execute(
+            f"CREATE OR REPLACE TEMP TABLE _stage_static_locations "
+            f"AS SELECT * FROM {static_loc_ref} LIMIT 0"
+        )
     try:
         manifest_entries: list[dict[str, Any]] = []
         total_rows = 0
+        total_locations = 0
         total_duplicates = 0
         total_dropped = 0
         ingested_at = datetime.now(UTC)
@@ -354,23 +402,22 @@ def load_day(
             payload = raw_store.read_bytes(raw_obj.name)
             if feed == "dynamic":
                 extracted_dyn = extract_dynamic(raw_obj, payload)
-                arrow_batch = _dynamic_rows_to_arrow(extracted_dyn.rows)
+                _append_arrow(con, "_stage_rows", _dynamic_rows_to_arrow(extracted_dyn.rows))
                 row_count = len(extracted_dyn.rows)
                 dup_count = extracted_dyn.duplicate_evse_count
                 dropped_count = extracted_dyn.dropped_invalid_key_count
             else:
                 extracted_sta = extract_static(raw_obj, payload)
-                arrow_batch = _static_rows_to_arrow(extracted_sta.rows)
+                _append_arrow(con, "_stage_rows", _static_rows_to_arrow(extracted_sta.rows))
+                _append_arrow(
+                    con,
+                    "_stage_static_locations",
+                    _static_locations_to_arrow(extracted_sta.locations),
+                )
                 row_count = len(extracted_sta.rows)
+                total_locations += len(extracted_sta.locations)
                 dup_count = extracted_sta.duplicate_evse_count
                 dropped_count = extracted_sta.dropped_invalid_key_count
-
-            if row_count > 0:
-                con.register("_incoming_batch", arrow_batch)
-                try:
-                    con.execute("INSERT INTO _stage_rows BY NAME SELECT * FROM _incoming_batch")
-                finally:
-                    con.unregister("_incoming_batch")
 
             total_rows += row_count
             total_duplicates += dup_count
@@ -388,17 +435,17 @@ def load_day(
                 }
             )
 
-        manifest_arrow = _manifest_rows_to_arrow(manifest_entries)
-        con.register("_incoming_manifest", manifest_arrow)
-        try:
-            con.execute("INSERT INTO _stage_manifest BY NAME SELECT * FROM _incoming_manifest")
-        finally:
-            con.unregister("_incoming_manifest")
+        _append_arrow(con, "_stage_manifest", _manifest_rows_to_arrow(manifest_entries))
 
         con.execute("BEGIN TRANSACTION")
         try:
             con.execute(f"DELETE FROM {target_ref} WHERE dt = ?", [day])
             con.execute(f"INSERT INTO {target_ref} BY NAME SELECT * FROM _stage_rows")
+            if feed == "static":
+                con.execute(f"DELETE FROM {static_loc_ref} WHERE dt = ?", [day])
+                con.execute(
+                    f"INSERT INTO {static_loc_ref} BY NAME SELECT * FROM _stage_static_locations"
+                )
             con.execute(f"DELETE FROM {manifest_ref} WHERE feed = ? AND dt = ?", [feed, day])
             con.execute(f"INSERT INTO {manifest_ref} BY NAME SELECT * FROM _stage_manifest")
             con.execute("COMMIT")
@@ -411,6 +458,7 @@ def load_day(
     finally:
         con.execute("DROP TABLE IF EXISTS _stage_rows")
         con.execute("DROP TABLE IF EXISTS _stage_manifest")
+        con.execute("DROP TABLE IF EXISTS _stage_static_locations")
 
     return DayLoadResult(
         day=day,
@@ -421,6 +469,7 @@ def load_day(
         duplicate_evse_count=total_duplicates,
         dropped_invalid_key_count=total_dropped,
         duration_ms=int((time.monotonic() - started) * 1000),
+        locations_written=total_locations,
     )
 
 
