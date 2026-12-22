@@ -186,7 +186,7 @@ def _parse_float(value: object) -> float | None:
             parsed = float(value.strip())
         else:
             return None
-    except ValueError:
+    except (ValueError, OverflowError):
         return None
     return parsed if math.isfinite(parsed) else None
 
@@ -239,7 +239,7 @@ def read_raw_document(zip_bytes: bytes) -> dict[str, Any]:
         raise BronzeExtractError("raw zip archive is corrupt or unsupported") from exc
     try:
         document = json.loads(raw_bytes.decode("utf-8-sig"))
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise BronzeExtractError("raw archive does not contain valid UTF-8 JSON") from exc
     if not isinstance(document, dict):
         raise BronzeExtractError("raw JSON document is not an object")

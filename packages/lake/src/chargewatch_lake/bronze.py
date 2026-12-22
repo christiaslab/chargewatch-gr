@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -13,7 +15,9 @@ import duckdb
 import pyarrow as pa
 
 from chargewatch_lake.catalog import BRONZE_SCHEMA, CATALOG_ALIAS
+from chargewatch_lake.contracts import ContractViolationError, validate_raw_envelope
 from chargewatch_lake.extract import (
+    BronzeExtractError,
     DynamicEvseRow,
     StaticEvseRow,
     StaticLocationRow,
@@ -35,6 +39,7 @@ __all__ = [
     "GCSRawStore",
     "LocalRawStore",
     "RawStore",
+    "bronze_revision",
     "bronze_status",
     "discover_day_objects",
     "load_day",
@@ -109,6 +114,8 @@ _MANIFEST_ARROW_SCHEMA = pa.schema(
         pa.field("duplicate_evse_count", pa.int64(), nullable=False),
         pa.field("dropped_invalid_key_count", pa.int64(), nullable=False),
         pa.field("ingested_at_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+        pa.field("contract_status", pa.string(), nullable=False),
+        pa.field("contract_error", pa.string(), nullable=True),
     ]
 )
 
@@ -181,6 +188,7 @@ class DayLoadResult:
     dropped_invalid_key_count: int
     duration_ms: int
     locations_written: int = 0
+    failed_objects: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -191,6 +199,7 @@ class DayLoadResult:
             "rows_written": self.rows_written,
             "duplicate_evse_count": self.duplicate_evse_count,
             "dropped_invalid_key_count": self.dropped_invalid_key_count,
+            "failed_objects": self.failed_objects,
             "duration_ms": self.duration_ms,
         }
         if self.feed == "static":
@@ -277,6 +286,8 @@ def _manifest_rows_to_arrow(entries: Sequence[dict[str, Any]]) -> pa.Table:
             "duplicate_evse_count": [e["duplicate_evse_count"] for e in entries],
             "dropped_invalid_key_count": [e["dropped_invalid_key_count"] for e in entries],
             "ingested_at_utc": [e["ingested_at_utc"] for e in entries],
+            "contract_status": [e["contract_status"] for e in entries],
+            "contract_error": [e["contract_error"] for e in entries],
         },
         schema=_MANIFEST_ARROW_SCHEMA,
     )
@@ -316,6 +327,81 @@ def _existing_manifest_objects(
     return [row[0] for row in rows]
 
 
+def _has_unchecked_objects(
+    con: duckdb.DuckDBPyConnection,
+    feed: Feed,
+    day: date,
+    *,
+    manifest_ref: str,
+) -> bool:
+    """True when the day was loaded before every file was checked against the contract."""
+    rows = con.execute(
+        f"SELECT COUNT(*) FROM {manifest_ref} "
+        "WHERE feed = ? AND dt = ? AND contract_status IS NULL",
+        [feed, day],
+    ).fetchall()
+    return int(rows[0][0]) > 0
+
+
+def bronze_revision(
+    con: duckdb.DuckDBPyConnection,
+    day: date,
+    *,
+    alias: str = CATALOG_ALIAS,
+) -> str:
+    """Return a digest that changes whenever Bronze is reloaded for ``day``."""
+    rows = con.execute(
+        f"""
+        SELECT feed, source_object, row_count, contract_status, ingested_at_utc
+        FROM {alias}.{BRONZE_SCHEMA}.ingest_manifest
+        WHERE dt = ?
+        ORDER BY feed, source_object
+        """,
+        [day],
+    ).fetchall()
+    canonical = json.dumps(
+        [[*row[:4], row[4].astimezone(UTC).isoformat()] for row in rows],
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class _SnapshotBatch:
+    """Rows and counters of one raw file, ready to stage."""
+
+    rows: pa.Table
+    locations: pa.Table | None
+    duplicate_evse_count: int
+    dropped_invalid_key_count: int
+
+
+def _read_snapshot(raw_obj: RawObject, payload: bytes) -> _SnapshotBatch:
+    """Check one raw file against the contract and extract it.
+
+    Raises ``ContractViolationError`` for a file that cannot be used.
+    """
+    validate_raw_envelope(raw_obj.feed, payload)
+    try:
+        if raw_obj.feed == "dynamic":
+            dynamic = extract_dynamic(raw_obj, payload)
+            return _SnapshotBatch(
+                rows=_dynamic_rows_to_arrow(dynamic.rows),
+                locations=None,
+                duplicate_evse_count=dynamic.duplicate_evse_count,
+                dropped_invalid_key_count=dynamic.dropped_invalid_key_count,
+            )
+        static = extract_static(raw_obj, payload)
+        return _SnapshotBatch(
+            rows=_static_rows_to_arrow(static.rows),
+            locations=_static_locations_to_arrow(static.locations),
+            duplicate_evse_count=static.duplicate_evse_count,
+            dropped_invalid_key_count=static.dropped_invalid_key_count,
+        )
+    except (BronzeExtractError, UnicodeEncodeError) as exc:
+        raise ContractViolationError(f"{raw_obj.feed} raw file cannot be extracted: {exc}") from exc
+
+
 def _append_arrow(con: duckdb.DuckDBPyConnection, table_name: str, batch: pa.Table) -> None:
     if batch.num_rows == 0:
         return
@@ -336,7 +422,12 @@ def load_day(
     force: bool = False,
     alias: str = CATALOG_ALIAS,
 ) -> DayLoadResult:
-    """Idempotently load one UTC day for ``feed`` into Bronze DuckLake tables."""
+    """Idempotently load one UTC day for ``feed`` into Bronze DuckLake tables.
+
+    A file that breaks the raw contract keeps its manifest row, marked ``failed``, and
+    writes no data rows. The raw archive never changes, so aborting would block the day
+    for good.
+    """
     started = time.monotonic()
     schema_ref = f"{alias}.{BRONZE_SCHEMA}"
     target_ref = (
@@ -362,7 +453,8 @@ def load_day(
 
     discovered_names = sorted(obj.name for obj in discovered)
     existing_names = _existing_manifest_objects(con, feed, day, manifest_ref=manifest_ref)
-    if not force and existing_names == discovered_names:
+    unchecked = _has_unchecked_objects(con, feed, day, manifest_ref=manifest_ref)
+    if not force and not unchecked and existing_names == discovered_names:
         return DayLoadResult(
             day=day,
             feed=feed,
@@ -396,28 +488,26 @@ def load_day(
         total_locations = 0
         total_duplicates = 0
         total_dropped = 0
+        failed_objects = 0
         ingested_at = datetime.now(UTC)
 
         for raw_obj in discovered:
             payload = raw_store.read_bytes(raw_obj.name)
-            if feed == "dynamic":
-                extracted_dyn = extract_dynamic(raw_obj, payload)
-                _append_arrow(con, "_stage_rows", _dynamic_rows_to_arrow(extracted_dyn.rows))
-                row_count = len(extracted_dyn.rows)
-                dup_count = extracted_dyn.duplicate_evse_count
-                dropped_count = extracted_dyn.dropped_invalid_key_count
+            contract_error: str | None = None
+            row_count = dup_count = dropped_count = 0
+            try:
+                batch = _read_snapshot(raw_obj, payload)
+            except ContractViolationError as exc:
+                contract_error = str(exc)
+                failed_objects += 1
             else:
-                extracted_sta = extract_static(raw_obj, payload)
-                _append_arrow(con, "_stage_rows", _static_rows_to_arrow(extracted_sta.rows))
-                _append_arrow(
-                    con,
-                    "_stage_static_locations",
-                    _static_locations_to_arrow(extracted_sta.locations),
-                )
-                row_count = len(extracted_sta.rows)
-                total_locations += len(extracted_sta.locations)
-                dup_count = extracted_sta.duplicate_evse_count
-                dropped_count = extracted_sta.dropped_invalid_key_count
+                _append_arrow(con, "_stage_rows", batch.rows)
+                if batch.locations is not None:
+                    _append_arrow(con, "_stage_static_locations", batch.locations)
+                    total_locations += batch.locations.num_rows
+                row_count = batch.rows.num_rows
+                dup_count = batch.duplicate_evse_count
+                dropped_count = batch.dropped_invalid_key_count
 
             total_rows += row_count
             total_duplicates += dup_count
@@ -432,6 +522,8 @@ def load_day(
                     "duplicate_evse_count": dup_count,
                     "dropped_invalid_key_count": dropped_count,
                     "ingested_at_utc": ingested_at,
+                    "contract_status": "passed" if contract_error is None else "failed",
+                    "contract_error": contract_error,
                 }
             )
 
@@ -470,6 +562,7 @@ def load_day(
         dropped_invalid_key_count=total_dropped,
         duration_ms=int((time.monotonic() - started) * 1000),
         locations_written=total_locations,
+        failed_objects=failed_objects,
     )
 
 
@@ -492,7 +585,8 @@ def bronze_status(
             CAST(SUM(row_count) AS BIGINT) AS total_rows,
             CAST(SUM(duplicate_evse_count) AS BIGINT) AS total_duplicates,
             CAST(SUM(dropped_invalid_key_count) AS BIGINT) AS total_dropped,
-            MAX(ingested_at_utc) AS last_ingested_at_utc
+            MAX(ingested_at_utc) AS last_ingested_at_utc,
+            COUNT(*) FILTER (WHERE contract_status = 'failed') AS failed_objects
         FROM {manifest_ref}
         WHERE dt IN (
             SELECT DISTINCT dt
@@ -513,6 +607,7 @@ def bronze_status(
             "total_rows": int(row[3]),
             "total_duplicates": int(row[4]),
             "total_dropped": int(row[5]),
+            "failed_objects": int(row[7]),
             "last_ingested_at_utc": row[6].isoformat() if row[6] is not None else None,
         }
         for row in rows

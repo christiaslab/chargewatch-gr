@@ -54,6 +54,7 @@ __all__ = [
     "check_dynamic_evse",
     "check_static_evse",
     "check_static_location",
+    "normalize_status",
     "validate_raw_envelope",
 ]
 
@@ -146,6 +147,13 @@ def _truncate(value: object) -> str | None:
     return text if len(text) <= _MAX_OBSERVED_LEN else text[: _MAX_OBSERVED_LEN - 3] + "..."
 
 
+def normalize_status(value: str | None) -> str | None:
+    """Strip and upper-case a status; ``None`` when nothing is left."""
+    if value is None:
+        return None
+    return value.strip().upper() or None
+
+
 def _usable_key(value: object) -> bool:
     return not isinstance(value, bool) and isinstance(value, str | int) and bool(str(value).strip())
 
@@ -166,9 +174,7 @@ def validate_raw_envelope(feed: Feed, zip_bytes: bytes) -> None:
 
     locations = envelope.Locations
     if not locations:
-        if feed == "static":
-            raise ContractViolationError("static raw envelope has empty 'Locations' list")
-        return
+        raise ContractViolationError(f"{feed} raw envelope has empty 'Locations' list")
 
     usable_locations = 0
     has_publish_key = False
@@ -201,9 +207,11 @@ def validate_raw_envelope(feed: Feed, zip_bytes: bytes) -> None:
         raise ContractViolationError("static raw envelope has no location carrying 'publish'")
     if not has_evses_list:
         raise ContractViolationError(f"{feed} raw envelope has no location with an 'evses' list")
+    if feed == "dynamic" and evse_dicts_seen == 0:
+        raise ContractViolationError("dynamic raw envelope lists no EVSE")
     if evse_dicts_seen > 0 and not has_evse_uid:
         raise ContractViolationError(f"{feed} raw envelope has no EVSE carrying usable 'uid'")
-    if feed == "dynamic" and evse_dicts_seen > 0 and not has_dynamic_status:
+    if feed == "dynamic" and not has_dynamic_status:
         raise ContractViolationError("dynamic raw envelope has no EVSE carrying 'status'")
 
 
@@ -361,7 +369,8 @@ def check_dynamic_evse(
     evse = DynamicEvseContract.model_validate(record)
     violations: list[ViolationRecord] = []
 
-    if evse.status is None or not evse.status.strip():
+    status = normalize_status(evse.status)
+    if status is None:
         violations.append(
             ViolationRecord(
                 feed="dynamic",
@@ -375,7 +384,7 @@ def check_dynamic_evse(
                 occurrence_count=occurrence_count,
             )
         )
-    elif evse.status.strip() not in OCPI_STATUS_VALUES:
+    elif status not in OCPI_STATUS_VALUES:
         violations.append(
             ViolationRecord(
                 feed="dynamic",
@@ -386,6 +395,20 @@ def check_dynamic_evse(
                 party_id=evse.party_id,
                 observed_value=_truncate(evse.status),
                 detail="dynamic EVSE status is not a recognised OCPI status",
+                occurrence_count=occurrence_count,
+            )
+        )
+    elif evse.status != status:
+        violations.append(
+            ViolationRecord(
+                feed="dynamic",
+                entity_type="evse",
+                rule="status_format",
+                location_id=evse.location_id,
+                evse_uid=evse.evse_uid,
+                party_id=evse.party_id,
+                observed_value=_truncate(evse.status),
+                detail=f"status is read as {status} after trimming and upper-casing",
                 occurrence_count=occurrence_count,
             )
         )

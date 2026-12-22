@@ -13,10 +13,14 @@ FIXTURES_DIR = REPO_ROOT / "dashboard" / "tests" / "fixtures"
 
 def zip_json(payload: object, *, filename: str = "feed.json", bom: bool = True) -> bytes:
     """Encode a JSON payload as a compressed .json.zip archive."""
-    raw = json.dumps(payload).encode("utf-8-sig" if bom else "utf-8")
+    return zip_text(json.dumps(payload), filename=filename, bom=bom)
+
+
+def zip_text(text: str, *, filename: str = "feed.json", bom: bool = True) -> bytes:
+    """Compress text as the only member of a .json.zip archive."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(filename, raw)
+        archive.writestr(filename, text.encode("utf-8-sig" if bom else "utf-8"))
     return buf.getvalue()
 
 

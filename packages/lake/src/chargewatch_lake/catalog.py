@@ -186,6 +186,12 @@ def connect_ducklake(
     return con
 
 
+def _add_columns(con: duckdb.DuckDBPyConnection, table_ref: str, *columns: str) -> None:
+    """Add columns that a table created by an earlier version lacks."""
+    for column in columns:
+        con.execute(f"ALTER TABLE {table_ref} ADD COLUMN IF NOT EXISTS {column}")
+
+
 def init_bronze_schema(
     con: duckdb.DuckDBPyConnection,
     *,
@@ -282,6 +288,7 @@ def init_bronze_schema(
         """
     )
     con.execute(f"ALTER TABLE {manifest_ref} SET PARTITIONED BY (dt)")
+    _add_columns(con, manifest_ref, "contract_status VARCHAR", "contract_error VARCHAR")
 
 
 def init_quarantine_schema(
@@ -352,6 +359,7 @@ def init_quarantine_schema(
         """
     )
     con.execute(f"ALTER TABLE {runs_ref} SET PARTITIONED BY (dt)")
+    _add_columns(con, runs_ref, "bronze_revision VARCHAR", "failed_slot_count BIGINT")
 
 
 def init_silver_schema(
@@ -437,6 +445,7 @@ def init_silver_schema(
         """
     )
     con.execute(f"ALTER TABLE {runs_ref} SET PARTITIONED BY (dt)")
+    _add_columns(con, runs_ref, "input_revision VARCHAR", "is_final BOOLEAN")
 
 
 def init_lake_schemas(

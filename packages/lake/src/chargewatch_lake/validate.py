@@ -11,7 +11,7 @@ from typing import Any, Literal
 import duckdb
 import pyarrow as pa
 
-from chargewatch_lake.bronze import RawStore, discover_day_objects
+from chargewatch_lake.bronze import bronze_revision
 from chargewatch_lake.catalog import BRONZE_SCHEMA, CATALOG_ALIAS, QUARANTINE_SCHEMA
 from chargewatch_lake.contracts import (
     ContractViolationError,
@@ -20,14 +20,15 @@ from chargewatch_lake.contracts import (
     check_dynamic_evse,
     check_static_evse,
     check_static_location,
-    validate_raw_envelope,
 )
-from chargewatch_raw.layout import DEFAULT_PREFIX
 
 ValidationStatus = Literal["passed", "passed_with_quarantine", "skipped_empty"]
 
+MAX_FAILED_SNAPSHOTS = 6  # one hour of the 10-minute feed
+
 __all__ = [
     "DayValidationResult",
+    "MAX_FAILED_SNAPSHOTS",
     "ValidationStatus",
     "validate_day",
 ]
@@ -77,6 +78,8 @@ _RUNS_ARROW_SCHEMA = pa.schema(
         pa.field("bronze_duplicate_evse_count", pa.int64(), nullable=False),
         pa.field("bronze_dropped_key_count", pa.int64(), nullable=False),
         pa.field("validated_at_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+        pa.field("bronze_revision", pa.string(), nullable=False),
+        pa.field("failed_slot_count", pa.int64(), nullable=False),
     ]
 )
 
@@ -96,6 +99,8 @@ class DayValidationResult:
     violation_count: int
     bronze_duplicate_evse_count: int
     bronze_dropped_key_count: int
+    bronze_revision: str
+    failed_slot_count: int
     duration_ms: int
 
     def to_dict(self) -> dict[str, Any]:
@@ -111,22 +116,39 @@ class DayValidationResult:
             "violation_count": self.violation_count,
             "bronze_duplicate_evse_count": self.bronze_duplicate_evse_count,
             "bronze_dropped_key_count": self.bronze_dropped_key_count,
+            "bronze_revision": self.bronze_revision,
+            "failed_slot_count": self.failed_slot_count,
             "duration_ms": self.duration_ms,
         }
 
 
-def _validate_raw_day_envelopes(raw_store: RawStore, day: date, raw_prefix: str) -> None:
-    static_objs = discover_day_objects(raw_store, "static", day, raw_prefix=raw_prefix)
-    for obj in static_objs:
-        validate_raw_envelope("static", raw_store.read_bytes(obj.name))
-
-    dynamic_objs = discover_day_objects(raw_store, "dynamic", day, raw_prefix=raw_prefix)
-    if dynamic_objs:
-        sampled = [dynamic_objs[0]]
-        if len(dynamic_objs) > 1:
-            sampled.append(dynamic_objs[-1])
-        for obj in sampled:
-            validate_raw_envelope("dynamic", raw_store.read_bytes(obj.name))
+def _check_snapshot_contracts(
+    con: duckdb.DuckDBPyConnection, day: date, *, manifest_ref: str
+) -> int:
+    """Return the day's failed dynamic snapshots, or raise when the day is unusable."""
+    rows = con.execute(
+        f"""
+        SELECT feed, slot_utc, contract_status, contract_error
+        FROM {manifest_ref}
+        WHERE dt = ?
+        ORDER BY feed, slot_utc
+        """,
+        [day],
+    ).fetchall()
+    if any(row[2] is None for row in rows):
+        raise ContractViolationError(
+            f"Bronze for {day.isoformat()} was loaded before every file was checked; load it again"
+        )
+    static = [row for row in rows if row[0] == "static"]
+    if static and all(row[2] == "failed" for row in static):
+        raise ContractViolationError(static[-1][3])
+    failed = [row for row in rows if row[0] == "dynamic" and row[2] == "failed"]
+    if len(failed) > MAX_FAILED_SNAPSHOTS:
+        raise ContractViolationError(
+            f"{len(failed)} dynamic snapshots failed the raw contract on {day.isoformat()}, "
+            f"more than {MAX_FAILED_SNAPSHOTS}; first error: {failed[0][3]}"
+        )
+    return len(failed)
 
 
 def _unmatched_to_arrow(
@@ -189,6 +211,8 @@ def _run_to_arrow(result: DayValidationResult, validated_at: datetime) -> pa.Tab
             "bronze_duplicate_evse_count": [result.bronze_duplicate_evse_count],
             "bronze_dropped_key_count": [result.bronze_dropped_key_count],
             "validated_at_utc": [validated_at],
+            "bronze_revision": [result.bronze_revision],
+            "failed_slot_count": [result.failed_slot_count],
         },
         schema=_RUNS_ARROW_SCHEMA,
     )
@@ -272,8 +296,6 @@ def validate_day(
     con: duckdb.DuckDBPyConnection,
     day: date,
     *,
-    raw_store: RawStore | None = None,
-    raw_prefix: str = DEFAULT_PREFIX,
     alias: str = CATALOG_ALIAS,
 ) -> DayValidationResult:
     """Run two-tier M3 contract validation for ``day`` and persist quarantine tables."""
@@ -284,8 +306,9 @@ def validate_day(
     sta_loc_ref = f"{b_schema}.static_locations"
     manifest_ref = f"{b_schema}.ingest_manifest"
 
-    if raw_store is not None:
-        _validate_raw_day_envelopes(raw_store, day, raw_prefix)
+    # Read before any table, so a reload during validation leaves a stale revision behind.
+    revision = bronze_revision(con, day, alias=alias)
+    failed_slot_count = _check_snapshot_contracts(con, day, manifest_ref=manifest_ref)
 
     static_slot = _fetch_one(
         con,
@@ -330,7 +353,7 @@ def validate_day(
             ]
         )
 
-        if static_slot is None and dynamic_row_count == 0:
+        if static_slot is None and dynamic_row_count == 0 and failed_slot_count == 0:
             empty_result = DayValidationResult(
                 day=day,
                 status="skipped_empty",
@@ -343,6 +366,8 @@ def validate_day(
                 violation_count=0,
                 bronze_duplicate_evse_count=0,
                 bronze_dropped_key_count=0,
+                bronze_revision=revision,
+                failed_slot_count=0,
                 duration_ms=int((time.monotonic() - started) * 1000),
             )
             _write_quarantine_partition(
@@ -355,7 +380,7 @@ def validate_day(
             )
             return empty_result
 
-        if static_slot is None and dynamic_row_count > 0:
+        if static_slot is None:
             raise ContractViolationError(
                 f"bronze.static_locations has no rows for {day.isoformat()} while "
                 f"{dynamic_row_count} dynamic rows exist; load static first"
@@ -598,6 +623,38 @@ def validate_day(
                     occurrence_count=int(row[7]),
                 )
             )
+
+        operator_rows = con.execute(
+            """
+            SELECT
+                d.location_id,
+                d.evse_uid,
+                s.party_id,
+                d.party_id,
+                CAST(SUM(d.occurrence_count) AS INTEGER)
+            FROM _val_dyn_distinct d
+            JOIN _val_static_evse s
+                ON d.location_id = s.location_id AND d.evse_uid = s.evse_uid
+            JOIN _val_static_loc l ON l.location_id = s.location_id
+            WHERE l.publish IS NOT FALSE
+              AND d.party_id <> s.party_id
+            GROUP BY ALL
+            """
+        ).fetchall()
+        violations.extend(
+            ViolationRecord(
+                feed="dynamic",
+                entity_type="evse",
+                rule="operator_mismatch",
+                location_id=row[0],
+                evse_uid=row[1],
+                party_id=row[2],
+                observed_value=row[3],
+                detail="dynamic feed names another operator than the static file",
+                occurrence_count=int(row[4]),
+            )
+            for row in operator_rows
+        )
     finally:
         con.execute("DROP TABLE IF EXISTS _val_dyn_distinct")
         con.execute("DROP TABLE IF EXISTS _val_static_loc")
@@ -640,6 +697,8 @@ def validate_day(
         violation_count=violation_count,
         bronze_duplicate_evse_count=bronze_dup_count,
         bronze_dropped_key_count=bronze_dropped_count,
+        bronze_revision=revision,
+        failed_slot_count=failed_slot_count,
         duration_ms=int((time.monotonic() - started) * 1000),
     )
 

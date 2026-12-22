@@ -13,6 +13,7 @@ import duckdb
 import polars as pl
 import pyarrow as pa
 
+from chargewatch_lake.bronze import bronze_revision
 from chargewatch_lake.catalog import (
     BRONZE_SCHEMA,
     CATALOG_ALIAS,
@@ -21,7 +22,10 @@ from chargewatch_lake.catalog import (
 )
 from chargewatch_lake.geo import assign_elstat_region, normalize_city_latin
 from chargewatch_lake.intervals import (
+    LOOKAHEAD,
+    LOOKBACK,
     build_day_intervals,
+    day_bounds,
     empty_intervals_df,
     ensure_utc_datetime,
 )
@@ -31,9 +35,12 @@ SilverStatus = Literal["built", "skipped_empty"]
 
 STALE_THRESHOLD_SEC = 86400  # 24 hours, matching dashboard/measures.py
 
+# The slots that close a day reach 00:10, and the logger retries a slot for about 6 minutes.
+_SETTLE_TIME = LOOKAHEAD + timedelta(minutes=10)
+
 
 class SilverPrerequisiteError(RuntimeError):
-    """Raised when Silver is requested for a day without a passing M3 validation run."""
+    """Silver was requested for a day without a current, passing validation run."""
 
 
 @dataclass(frozen=True)
@@ -51,6 +58,8 @@ class DaySilverResult:
     evse_absent_intervals: int
     bronze_matched_rows: int
     compression_ratio: float | None
+    input_revision: str
+    is_final: bool
     duration_ms: int
 
     def to_dict(self) -> dict[str, Any]:
@@ -66,6 +75,7 @@ class DaySilverResult:
             "evse_absent_intervals": self.evse_absent_intervals,
             "bronze_matched_rows": self.bronze_matched_rows,
             "compression_ratio": self.compression_ratio,
+            "is_final": self.is_final,
             "duration_ms": self.duration_ms,
         }
 
@@ -110,6 +120,8 @@ _RUNS_ARROW_SCHEMA = pa.schema(
         pa.field("bronze_matched_rows", pa.int64(), nullable=False),
         pa.field("compression_ratio", pa.float64(), nullable=True),
         pa.field("built_at_utc", pa.timestamp("us", tz="UTC"), nullable=False),
+        pa.field("input_revision", pa.string(), nullable=False),
+        pa.field("is_final", pa.bool_(), nullable=False),
     ]
 )
 
@@ -136,64 +148,127 @@ def _parse_renewable_energy_mix(energy_mix_json: str | None) -> bool | None:
     return None
 
 
+def _current_revision(con: duckdb.DuckDBPyConnection, day: date, *, alias: str) -> str | None:
+    """Return the Bronze revision of ``day`` when its validation still covers it."""
+    row = _fetch_one(
+        con,
+        f"SELECT bronze_revision FROM {alias}.{QUARANTINE_SCHEMA}.validation_runs WHERE dt = ?",
+        [day],
+    )
+    revision = bronze_revision(con, day, alias=alias)
+    return revision if row is not None and row[0] == revision else None
+
+
+def _input_revision(
+    con: duckdb.DuckDBPyConnection, day: date, *, alias: str
+) -> tuple[str, set[date]]:
+    """Describe every input of a Silver day, and name the days with a current validation."""
+    days = [day + timedelta(days=offset) for offset in (-1, 0, 1)]
+    revisions = {d: _current_revision(con, d, alias=alias) for d in days}
+    text = json.dumps({d.isoformat(): revision for d, revision in revisions.items()})
+    return text, {d for d, revision in revisions.items() if revision is not None}
+
+
+def _is_final(
+    con: duckdb.DuckDBPyConnection, day: date, validated: set[date], *, alias: str
+) -> bool:
+    """True when nothing that is still to be loaded can change the day.
+
+    The day and both neighbours need a current validation and dynamic files that were loaded
+    late enough to include every slot this day depends on.
+    """
+    _, day_end = day_bounds(day)
+    for needed in (day - timedelta(days=1), day, day + timedelta(days=1)):
+        if needed not in validated:
+            return False
+        row = _fetch_one(
+            con,
+            f"SELECT MIN(ingested_at_utc) FROM {alias}.{BRONZE_SCHEMA}.ingest_manifest "
+            "WHERE dt = ? AND feed = 'dynamic'",
+            [needed],
+        )
+        loaded_at = row[0] if row is not None else None
+        if loaded_at is None or loaded_at < min(day_bounds(needed)[1], day_end) + _SETTLE_TIME:
+            return False
+    return True
+
+
+def _refuse(
+    con: duckdb.DuckDBPyConnection, day: date, reason: str, *, alias: str
+) -> SilverPrerequisiteError:
+    """Withdraw the final mark of any earlier build of ``day`` and return the error to raise."""
+    con.execute(
+        f"UPDATE {alias}.{SILVER_SCHEMA}.silver_runs SET is_final = FALSE "
+        "WHERE dt = ? AND is_final",
+        [day],
+    )
+    return SilverPrerequisiteError(reason)
+
+
+def _published_evses_sql(alias: str) -> str:
+    """Published EVSEs of one day, from its latest static file. Takes the day twice."""
+    bronze_ref = f"{alias}.{BRONZE_SCHEMA}"
+    return f"""
+        SELECT e.*
+        FROM {bronze_ref}.static_evse_snapshots e
+        JOIN {bronze_ref}.static_locations l
+          ON e.dt = l.dt AND e.slot_utc = l.slot_utc AND e.location_id = l.location_id
+        WHERE e.dt = ?
+          AND l.publish IS NOT FALSE
+          AND l.slot_utc = (SELECT MAX(slot_utc) FROM {bronze_ref}.static_locations WHERE dt = ?)
+    """
+
+
+def _neighbour_observations(
+    con: duckdb.DuckDBPyConnection, day: date, first: datetime, last: datetime, *, alias: str
+) -> pl.DataFrame:
+    """Read a neighbouring day's observations in ``[first, last]`` for its published EVSEs."""
+    frame = pl.from_arrow(
+        con.sql(
+            f"""
+            SELECT d.location_id, d.evse_uid, d.slot_utc, d.status
+            FROM {alias}.{BRONZE_SCHEMA}.dynamic_evse_snapshots d
+            JOIN ({_published_evses_sql(alias)}) s
+              ON d.location_id = s.location_id AND d.evse_uid = s.evse_uid
+            WHERE d.dt = ? AND d.slot_utc BETWEEN ? AND ?
+            """,
+            params=[day, day, day, first, last],
+        ).to_arrow_table()
+    )
+    assert isinstance(frame, pl.DataFrame)
+    return frame
+
+
 def _stage_silver_inputs(
     con: duckdb.DuckDBPyConnection,
     day: date,
+    validated: set[date],
     *,
     alias: str,
-) -> tuple[list[datetime], pl.DataFrame, pl.DataFrame, pl.DataFrame | None]:
-    """Stage Bronze day partitions once into local DuckDB temp tables and pull into Polars."""
+) -> tuple[list[datetime], pl.DataFrame, pl.DataFrame]:
+    """Return the day's archive slots, enriched charge points and observations.
+
+    Observations include the edges of the neighbouring days in ``validated``.
+    """
     bronze_ref = f"{alias}.{BRONZE_SCHEMA}"
-    silver_ref = f"{alias}.{SILVER_SCHEMA}"
 
     archive_rows = con.execute(
         f"""
         SELECT DISTINCT slot_utc
         FROM {bronze_ref}.ingest_manifest
-        WHERE dt = ? AND feed = 'dynamic'
+        WHERE dt = ? AND feed = 'dynamic' AND contract_status = 'passed'
         ORDER BY slot_utc
         """,
         [day],
     ).fetchall()
     archive_slots = [ensure_utc_datetime(r[0]) for r in archive_rows]
 
-    # Materialise published static EVSEs joined with static_locations (latest static slot of day).
     con.execute(
-        f"""
-        CREATE OR REPLACE TEMP TABLE _sil_static_pub AS
-        WITH latest_slot AS (
-            SELECT MAX(slot_utc) AS slot_utc
-            FROM {bronze_ref}.static_locations
-            WHERE dt = ?
-        ),
-        pub_locs AS (
-            SELECT l.slot_utc, l.location_id
-            FROM {bronze_ref}.static_locations l
-            JOIN latest_slot ls ON l.slot_utc = ls.slot_utc
-            WHERE l.dt = ? AND l.publish IS NOT FALSE
-        )
-        SELECT
-            e.location_id,
-            e.evse_uid,
-            e.evse_id,
-            e.country_code,
-            e.party_id,
-            e.city_raw,
-            e.latitude,
-            e.longitude,
-            e.parking_type,
-            e.energy_mix_json,
-            e.connector_count,
-            e.connectors_json
-        FROM {bronze_ref}.static_evse_snapshots e
-        JOIN pub_locs p
-          ON e.slot_utc = p.slot_utc AND e.location_id = p.location_id
-        WHERE e.dt = ?
-        """,
-        [day, day, day],
+        f"CREATE OR REPLACE TEMP TABLE _sil_static_pub AS {_published_evses_sql(alias)}",
+        [day, day],
     )
 
-    # Materialise matched dynamic rows once from remote GCS Parquet into a local temp table.
+    # Read the day's remote Parquet once; both queries below use the local copy.
     con.execute(
         f"""
         CREATE OR REPLACE TEMP TABLE _sil_dyn_matched AS
@@ -212,100 +287,57 @@ def _stage_silver_inputs(
         """,
         [day],
     )
-
-    static_arrow = con.sql("SELECT * FROM _sil_static_pub").to_arrow_table()
-    static_df = pl.from_arrow(static_arrow)
-    assert isinstance(static_df, pl.DataFrame)
-
-    dyn_arrow = con.sql(
-        """
-        SELECT location_id, evse_uid, party_id, slot_utc, status
-        FROM _sil_dyn_matched
-        """
-    ).to_arrow_table()
-    dynamic_df = pl.from_arrow(dyn_arrow)
-    assert isinstance(dynamic_df, pl.DataFrame)
+    observations = pl.from_arrow(
+        con.sql(
+            "SELECT location_id, evse_uid, slot_utc, status FROM _sil_dyn_matched"
+        ).to_arrow_table()
+    )
+    assert isinstance(observations, pl.DataFrame)
 
     # Per-charge-point daily dynamic quality stats (in_dynamic, stale_slot_share, has_tariff).
-    stats_arrow = con.sql(
-        f"""
-        SELECT
-            location_id,
-            evse_uid,
-            BOOL_OR(has_tariff) AS has_tariff_on_dt,
-            CASE
-                WHEN COUNT(evse_last_updated_utc) = 0 THEN NULL
-                ELSE CAST(
-                    SUM(
+    charge_points = pl.from_arrow(
+        con.sql(
+            f"""
+            WITH stats AS (
+                SELECT
+                    location_id,
+                    evse_uid,
+                    ARG_MAX(party_id, slot_utc) AS party_id,
+                    BOOL_OR(has_tariff) AS has_tariff_on_dt,
+                    AVG(
                         CASE
-                            WHEN evse_last_updated_utc IS NOT NULL
-                                 AND EPOCH(slot_utc - evse_last_updated_utc) > {STALE_THRESHOLD_SEC}
-                            THEN 1
-                            ELSE 0
+                            WHEN evse_last_updated_utc IS NULL THEN NULL
+                            WHEN EPOCH(slot_utc - evse_last_updated_utc) > {STALE_THRESHOLD_SEC}
+                            THEN 1.0
+                            ELSE 0.0
                         END
-                    ) AS DOUBLE
-                ) / CAST(COUNT(evse_last_updated_utc) AS DOUBLE)
-            END AS stale_slot_share
-        FROM _sil_dyn_matched
-        GROUP BY location_id, evse_uid
-        """
-    ).to_arrow_table()
-    dyn_stats_df = pl.from_arrow(stats_arrow)
-    assert isinstance(dyn_stats_df, pl.DataFrame)
-
-    # Attach dynamic stats onto static_df for dimension enrichment.
-    if not static_df.is_empty():
-        if dyn_stats_df.is_empty():
-            static_enriched = static_df.with_columns(
-                pl.lit(False, dtype=pl.Boolean()).alias("in_dynamic_on_dt"),
-                pl.lit(None, dtype=pl.Float64()).alias("stale_slot_share"),
-                pl.lit(None, dtype=pl.Boolean()).alias("has_tariff_on_dt"),
+                    ) AS stale_slot_share
+                FROM _sil_dyn_matched
+                GROUP BY location_id, evse_uid
             )
-        else:
-            dyn_stats_tagged = dyn_stats_df.with_columns(
-                pl.lit(True, dtype=pl.Boolean()).alias("in_dynamic_on_dt")
-            )
-            static_enriched = static_df.join(
-                dyn_stats_tagged, on=["location_id", "evse_uid"], how="left"
-            ).with_columns(pl.col("in_dynamic_on_dt").fill_null(False))
-    else:
-        static_enriched = static_df
-
-    # Optional previous-day tail from cw.silver.evse_status_intervals for midnight continuity.
-    prev_day = day - timedelta(days=1)
-    prev_tail_arrow = con.sql(
-        f"""
-        SELECT
-            location_id,
-            evse_uid,
-            last_observed_slot_utc AS prev_last_slot_utc,
-            status AS prev_status
-        FROM (
             SELECT
-                location_id,
-                evse_uid,
-                last_observed_slot_utc,
-                status,
-                ROW_NUMBER() OVER (
-                    PARTITION BY location_id, evse_uid
-                    ORDER BY valid_to_utc DESC
-                ) AS rn
-            FROM {silver_ref}.evse_status_intervals
-            WHERE dt = ? AND interval_kind = 'observed' AND last_observed_slot_utc IS NOT NULL
-        )
-        WHERE rn = 1
-        """,
-        params=[prev_day],
-    ).to_arrow_table()
-    prev_tail_df = pl.from_arrow(prev_tail_arrow)
-    assert isinstance(prev_tail_df, pl.DataFrame)
-
-    return (
-        archive_slots,
-        static_enriched,
-        dynamic_df,
-        (None if prev_tail_df.is_empty() else prev_tail_df),
+                s.* REPLACE (COALESCE(s.party_id, t.party_id) AS party_id),
+                t.location_id IS NOT NULL AS in_dynamic_on_dt,
+                t.stale_slot_share,
+                t.has_tariff_on_dt
+            FROM _sil_static_pub s
+            LEFT JOIN stats t ON s.location_id = t.location_id AND s.evse_uid = t.evse_uid
+            """
+        ).to_arrow_table()
     )
+    assert isinstance(charge_points, pl.DataFrame)
+
+    day_start, day_end = day_bounds(day)
+    edges = [
+        (day - timedelta(days=1), day_start - LOOKBACK, day_start),
+        (day + timedelta(days=1), day_end, day_end + LOOKAHEAD),
+    ]
+    frames = [observations] + [
+        _neighbour_observations(con, neighbour, first, last, alias=alias)
+        for neighbour, first, last in edges
+        if neighbour in validated
+    ]
+    return archive_slots, charge_points, pl.concat(frames)
 
 
 def _build_dim_charge_points_arrow(day: date, static_enriched: pl.DataFrame) -> pa.Table:
@@ -392,6 +424,8 @@ def _runs_to_arrow(result: DaySilverResult, built_at: datetime) -> pa.Table:
             "bronze_matched_rows": [result.bronze_matched_rows],
             "compression_ratio": [result.compression_ratio],
             "built_at_utc": [built_at],
+            "input_revision": [result.input_revision],
+            "is_final": [result.is_final],
         },
         schema=_RUNS_ARROW_SCHEMA,
     )
@@ -426,7 +460,7 @@ def _write_silver_transaction(
                 con.execute(f"INSERT INTO {dim_ref} SELECT * FROM _sil_dim_stage")
 
             con.execute(f"DELETE FROM {runs_ref} WHERE dt = ?", [day])
-            con.execute(f"INSERT INTO {runs_ref} SELECT * FROM _sil_runs_stage")
+            con.execute(f"INSERT INTO {runs_ref} BY NAME SELECT * FROM _sil_runs_stage")
 
             con.execute("COMMIT")
         except Exception:
@@ -450,17 +484,30 @@ def build_silver_day(
 
     val_row = _fetch_one(
         con,
-        f"SELECT status FROM {quar_runs_ref} WHERE dt = ?",
+        f"SELECT status, bronze_revision FROM {quar_runs_ref} WHERE dt = ?",
         [day],
     )
     if val_row is None:
-        raise SilverPrerequisiteError(
+        raise _refuse(
+            con,
+            day,
             f"M3 validation has not run for {day.isoformat()}; "
-            f"run 'chargewatch-lake validate --day {day.isoformat()}' first"
+            f"run 'chargewatch-lake validate --day {day.isoformat()}' first",
+            alias=alias,
         )
     val_status = str(val_row[0])
+    if val_row[1] != bronze_revision(con, day, alias=alias):
+        raise _refuse(
+            con,
+            day,
+            f"Bronze for {day.isoformat()} changed after it was validated; "
+            f"run 'chargewatch-lake validate --day {day.isoformat()}' again",
+            alias=alias,
+        )
 
     built_at = datetime.now(UTC)
+    input_revision, validated = _input_revision(con, day, alias=alias)
+    is_final = _is_final(con, day, validated, alias=alias)
     if val_status == "skipped_empty":
         empty_intervals = empty_intervals_df().to_arrow()
         empty_dim = _build_dim_charge_points_arrow(day, pl.DataFrame())
@@ -476,6 +523,8 @@ def build_silver_day(
             evse_absent_intervals=0,
             bronze_matched_rows=0,
             compression_ratio=None,
+            input_revision=input_revision,
+            is_final=is_final,
             duration_ms=int((time.monotonic() - started) * 1000),
         )
         _write_silver_transaction(
@@ -489,31 +538,35 @@ def build_silver_day(
         )
 
     try:
-        archive_slots, static_enriched, dynamic_df, prev_tail_df = _stage_silver_inputs(
-            con, day, alias=alias
+        archive_slots, static_enriched, observations = _stage_silver_inputs(
+            con, day, validated, alias=alias
         )
     finally:
         con.execute("DROP TABLE IF EXISTS _sil_dyn_matched")
         con.execute("DROP TABLE IF EXISTS _sil_static_pub")
+    if _input_revision(con, day, alias=alias)[0] != input_revision:
+        raise _refuse(
+            con,
+            day,
+            f"Bronze changed while {day.isoformat()} was being built; run it again",
+            alias=alias,
+        )
 
-    bronze_matched_rows = dynamic_df.height
-    intervals_df = build_day_intervals(
-        day,
-        dynamic_df,
-        archive_slots,
-        prev_day_tail=prev_tail_df,
-    )
+    day_start, day_end = day_bounds(day)
+    bronze_matched_rows = observations.filter(
+        pl.col("slot_utc").is_between(day_start, day_end, closed="left")
+    ).height
+    intervals_df = build_day_intervals(day, static_enriched, observations, archive_slots)
     dim_arrow = _build_dim_charge_points_arrow(day, static_enriched)
 
     interval_rows = intervals_df.height
+    active_charge_points = int(static_enriched["in_dynamic_on_dt"].sum())
     if interval_rows > 0:
-        active_charge_points = intervals_df.select("location_id", "evse_uid").n_unique()
         transition_count = int(intervals_df["is_transition_in"].sum())
         archive_gap_intervals = int((intervals_df["interval_kind"] == "archive_gap").sum())
         evse_absent_intervals = int((intervals_df["interval_kind"] == "evse_absent").sum())
         compression_ratio: float | None = round(bronze_matched_rows / interval_rows, 2)
     else:
-        active_charge_points = 0
         transition_count = 0
         archive_gap_intervals = 0
         evse_absent_intervals = 0
@@ -531,6 +584,8 @@ def build_silver_day(
         evse_absent_intervals=evse_absent_intervals,
         bronze_matched_rows=bronze_matched_rows,
         compression_ratio=compression_ratio,
+        input_revision=input_revision,
+        is_final=is_final,
         duration_ms=int((time.monotonic() - started) * 1000),
     )
 
@@ -543,3 +598,28 @@ def build_silver_day(
         alias=alias,
     )
     return result
+
+
+def stale_neighbours(
+    con: duckdb.DuckDBPyConnection,
+    day: date,
+    *,
+    alias: str = CATALOG_ALIAS,
+) -> list[date]:
+    """Return the neighbours of ``day`` whose Silver rows were built from other inputs.
+
+    A neighbour without a current validation is left out, because it cannot be built.
+    """
+    stale: list[date] = []
+    for neighbour in (day - timedelta(days=1), day + timedelta(days=1)):
+        run = _fetch_one(
+            con,
+            f"SELECT input_revision FROM {alias}.{SILVER_SCHEMA}.silver_runs WHERE dt = ?",
+            [neighbour],
+        )
+        if run is None:
+            continue
+        expected, validated = _input_revision(con, neighbour, alias=alias)
+        if neighbour in validated and run[0] != expected:
+            stale.append(neighbour)
+    return stale

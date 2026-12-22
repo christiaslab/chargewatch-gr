@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from _helpers import REPO_ROOT, write_raw, zip_fixture, zip_json
@@ -22,7 +22,7 @@ from chargewatch_lake.catalog import (
 )
 from chargewatch_lake.cli import main as cli_main
 from chargewatch_lake.contracts import ContractViolationError, DisjointFeedsContractError
-from chargewatch_lake.validate import validate_day
+from chargewatch_lake.validate import MAX_FAILED_SNAPSHOTS, validate_day
 from chargewatch_raw.layout import RawObject
 
 
@@ -65,7 +65,7 @@ def test_real_fixture_m3_parity_with_dashboard_snapshot(tmp_path):
         load_day(con, store, "static", day)
         load_day(con, store, "dynamic", day)
 
-        res = validate_day(con, day, raw_store=store)
+        res = validate_day(con, day)
         assert res.status == "passed_with_quarantine"
         assert res.static_unpublished_locations == dash_snap.unpublished_locations == 2
         assert res.static_publish_conflicts == 0
@@ -216,8 +216,8 @@ def test_publish_parity_zero_evse_conflicts_and_quarantine_idempotency(tmp_path)
         load_day(con, store, "static", day)
         load_day(con, store, "dynamic", day)
 
-        first = validate_day(con, day, raw_store=store)
-        second = validate_day(con, day, raw_store=store)
+        first = validate_day(con, day)
+        second = validate_day(con, day)
         assert first.status == second.status == "passed_with_quarantine"
         assert first.static_locations_total == 4
         assert first.static_unpublished_locations == 2  # LOC-ZERO-UNPUB + LOC-CONFLICT
@@ -308,16 +308,16 @@ def test_tier1_fail_closed_missing_static_disjoint_and_empty_day(tmp_path):
         init_lake_schemas(con)
         load_day(con, store, "dynamic", day1)
         with pytest.raises(ContractViolationError, match="static_locations has no rows"):
-            validate_day(con, day1, raw_store=store)
+            validate_day(con, day1)
         assert con.execute(f"SELECT COUNT(*) FROM {QUARANTINE_RUNS_TABLE}").fetchone()[0] == 0
 
         load_day(con, store, "static", day2)
         load_day(con, store, "dynamic", day2)
         with pytest.raises(DisjointFeedsContractError, match="zero location_id"):
-            validate_day(con, day2, raw_store=store)
+            validate_day(con, day2)
         assert con.execute(f"SELECT COUNT(*) FROM {QUARANTINE_RUNS_TABLE}").fetchone()[0] == 0
 
-        empty = validate_day(con, empty_day, raw_store=store)
+        empty = validate_day(con, empty_day)
         assert empty.status == "skipped_empty"
         temp_tables = {
             row[0]
@@ -354,23 +354,21 @@ def test_cli_validate_passes_and_fails_closed_on_drift(tmp_path, monkeypatch, ca
     assert cli_main(["load", "--day", "2026-12-06", "--raw-dir", str(raw_root)]) == 0
     capsys.readouterr()
 
-    assert cli_main(["validate", "--day", "2026-12-06", "--raw-dir", str(raw_root)]) == 0
+    assert cli_main(["validate", "--day", "2026-12-06"]) == 0
     out = json.loads(capsys.readouterr().out.strip())
     assert out["event"] == "m3_validate"
     assert out["status"] == "passed_with_quarantine"
     assert out["violation_count"] == 0
 
-    assert cli_main(["validate", "--day", "2026-12-06", "--bronze-only"]) == 0
-    capsys.readouterr()
-
-    # Inject a drifted raw dynamic snapshot to prove CLI exits 1 on Tier 1 drift.
-    drifted = {"Locations": [{"id": "L1", "charge_points": []}]}
-    write_raw(
-        raw_root,
-        RawObject("dynamic", datetime(2026, 12, 6, 6, 10, tzinfo=UTC)).name,
-        zip_json(drifted),
-    )
-    assert cli_main(["validate", "--day", "2026-12-06", "--raw-dir", str(raw_root)]) == 1
+    # One snapshot more than the limit breaks the contract, so the CLI exits 1.
+    drifted = zip_json({"Locations": [{"id": "L1", "charge_points": []}]})
+    for i in range(MAX_FAILED_SNAPSHOTS + 1):
+        slot = datetime(2026, 12, 6, 7, 0, tzinfo=UTC) + timedelta(minutes=10 * i)
+        write_raw(raw_root, RawObject("dynamic", slot).name, drifted)
+    assert cli_main(["load", "--day", "2026-12-06", "--raw-dir", str(raw_root)]) == 0
+    loaded = [json.loads(line) for line in capsys.readouterr().out.strip().splitlines()]
+    assert [r["failed_objects"] for r in loaded] == [0, MAX_FAILED_SNAPSHOTS + 1]
+    assert cli_main(["validate", "--day", "2026-12-06"]) == 1
     err = json.loads(capsys.readouterr().err.strip())
     assert err["event"] == "m3_validate"
     assert err["status"] == "failed_contract"

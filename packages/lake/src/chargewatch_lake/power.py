@@ -6,6 +6,11 @@ import json
 import math
 from typing import Any
 
+# (upper limit in kW, name). The tolerance keeps a nominal rating in its own band: 32 A
+# on three phases comes to 22.08 kW at 230 V and to 22.17 kW at 400 V.
+_BANDS = ((7.4, "<=7.4kW"), (22.0, "7.4-22kW"), (50.0, "22-50kW"), (150.0, "50-150kW"))
+_BAND_TOLERANCE = 1.02
+
 _AC_POWER_TYPES = frozenset({"AC_1_PHASE", "AC_2_PHASE", "AC_2_PHASE_SPLIT", "AC_3_PHASE"})
 
 
@@ -13,15 +18,25 @@ def classify_power_band(max_power_kw: float | None) -> str:
     """Bucket connector max power (kW) into the bands defined in docs/data-notes.md."""
     if max_power_kw is None or not math.isfinite(max_power_kw) or max_power_kw <= 0:
         return "UNKNOWN"
-    if max_power_kw <= 7.4:
-        return "<=7.4kW"
-    if max_power_kw <= 22.0:
-        return "7.4-22kW"
-    if max_power_kw <= 50.0:
-        return "22-50kW"
-    if max_power_kw <= 150.0:
-        return "50-150kW"
+    for limit, name in _BANDS:
+        if max_power_kw <= limit * _BAND_TOLERANCE:
+            return name
     return ">150kW"
+
+
+def _rating_factor(power_type: str | None, volts: float) -> float | None:
+    """Return what multiplies volts and amps, or ``None`` when the voltage is ambiguous.
+
+    OCPI 2.2.1 states three-phase voltage line to neutral. A value near 400 V can only be
+    line to line, and the two ranges do not overlap.
+    """
+    if power_type != "AC_3_PHASE":
+        return 1.0
+    if volts <= 260:
+        return 3.0
+    if 360 <= volts <= 440:
+        return math.sqrt(3.0)
+    return None
 
 
 def _positive_float(value: Any) -> float | None:
@@ -66,8 +81,8 @@ def classify_power(connectors_json: str | None) -> tuple[str, float | None, str]
             volts = _positive_float(item.get("max_voltage"))
             amps = _positive_float(item.get("max_amperage"))
             if volts is not None and amps is not None:
-                factor = math.sqrt(3.0) if pt == "AC_3_PHASE" else 1.0
-                kw = (factor * volts * amps) / 1000.0
+                factor = _rating_factor(pt, volts)
+                kw = None if factor is None else factor * volts * amps / 1000.0
 
         if kw is not None and (max_kw is None or kw > max_kw):
             max_kw = kw

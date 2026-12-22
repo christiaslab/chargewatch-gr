@@ -24,23 +24,30 @@ def _all_day_slots(day: date = DAY) -> list[datetime]:
     return [start + timedelta(minutes=10 * i) for i in range(144)]
 
 
-def _obs_df(rows: list[tuple[str, str, str, datetime, str | None]]) -> pl.DataFrame:
-    return pl.DataFrame(
-        {
-            "location_id": [r[0] for r in rows],
-            "evse_uid": [r[1] for r in rows],
-            "party_id": [r[2] for r in rows],
-            "slot_utc": [r[3] for r in rows],
-            "status": [r[4] for r in rows],
-        },
-        schema={
-            "location_id": pl.String(),
-            "evse_uid": pl.String(),
-            "party_id": pl.String(),
-            "slot_utc": pl.Datetime("us", "UTC"),
-            "status": pl.String(),
-        },
+def _build(
+    rows: list[tuple[str, str, str, datetime, str | None]],
+    archive_slots: list[datetime],
+    *,
+    day: date = DAY,
+    points: list[tuple[str, str, str]] | None = None,
+) -> pl.DataFrame:
+    """Build one day; the published charge points default to those observed."""
+    known = points if points is not None else sorted({(r[0], r[1], r[2]) for r in rows})
+    text = {"location_id": pl.String(), "evse_uid": pl.String()}
+    return build_day_intervals(
+        day,
+        pl.DataFrame(known, schema={**text, "party_id": pl.String()}, orient="row"),
+        pl.DataFrame(
+            [(r[0], r[1], r[3], r[4]) for r in rows],
+            schema={**text, "slot_utc": pl.Datetime("us", "UTC"), "status": pl.String()},
+            orient="row",
+        ),
+        archive_slots,
     )
+
+
+def _at(day: int, hour: int, minute: int) -> datetime:
+    return datetime(2026, 12, day, hour, minute, tzinfo=UTC)
 
 
 def _assert_day_partition_invariant(intervals: pl.DataFrame) -> None:
@@ -60,8 +67,7 @@ def _assert_day_partition_invariant(intervals: pl.DataFrame) -> None:
 
 def test_full_steady_day_coalesces_to_single_interval():
     slots = _all_day_slots()
-    df = _obs_df([("L1", "E1", "PPC", ts, "AVAILABLE") for ts in slots])
-    out = build_day_intervals(DAY, df, slots)
+    out = _build([("L1", "E1", "PPC", ts, "AVAILABLE") for ts in slots], slots)
 
     assert out.height == 1
     _assert_day_partition_invariant(out)
@@ -91,7 +97,7 @@ def test_multiple_status_flips_track_exact_transitions():
             st = "AVAILABLE"
         rows.append(("L1", "E1", "NRG", ts, st))
 
-    out = build_day_intervals(DAY, _obs_df(rows), slots)
+    out = _build(rows, slots)
     _assert_day_partition_invariant(out)
     assert out.height == 4
 
@@ -109,8 +115,7 @@ def test_single_missed_slot_within_threshold_stays_continuous():
     # Drop one slot (01:00Z): delta between 00:50Z and 01:10Z is 20 min == GAP_THRESHOLD_SEC.
     assert GAP_THRESHOLD_SEC == 1200
     kept = [ts for ts in slots if ts != datetime(2026, 12, 17, 1, 0, tzinfo=UTC)]
-    df = _obs_df([("L1", "E1", "PPC", ts, "AVAILABLE") for ts in kept])
-    out = build_day_intervals(DAY, df, kept)
+    out = _build([("L1", "E1", "PPC", ts, "AVAILABLE") for ts in kept], kept)
 
     _assert_day_partition_invariant(out)
     assert out.height == 1
@@ -140,7 +145,7 @@ def test_two_missed_slots_distinguishes_archive_gap_vs_evse_absent():
         st = "OUTOFORDER" if ts >= datetime(2026, 12, 17, 1, 20, tzinfo=UTC) else "AVAILABLE"
         rows.append(("L1", "E1", "PPC", ts, st))
 
-    out = build_day_intervals(DAY, _obs_df(rows), archive_slots)
+    out = _build(rows, archive_slots)
     _assert_day_partition_invariant(out)
 
     dicts = out.to_dicts()
@@ -172,7 +177,7 @@ def test_ocpi_unknown_never_merges_with_observation_gap():
         elif ts >= datetime(2026, 12, 17, 2, 0, tzinfo=UTC):
             rows.append(("L1", "E1", "NRG", ts, "AVAILABLE"))
 
-    out = build_day_intervals(DAY, _obs_df(rows), slots)
+    out = _build(rows, slots)
     _assert_day_partition_invariant(out)
     dicts = out.to_dicts()
     assert [(d["interval_kind"], d["status"], d["uptime_bucket"]) for d in dicts] == [
@@ -187,22 +192,10 @@ def test_midnight_carry_over_and_midnight_flip():
     # E1 continues AVAILABLE seamlessly at 00:00Z from 23:50Z.
     # E2 flips AVAILABLE -> CHARGING right at 00:00Z from 23:50Z.
     # E3 missed 00:00Z (first slot 00:10Z) but bridges midnight from 23:50Z (20 min <= threshold).
-    # E4 has stale prev tail (23:00Z -> 60 min gap > threshold), so no carry-in.
-    prev_tail = pl.DataFrame(
-        {
-            "location_id": ["L1", "L1", "L1", "L1"],
-            "evse_uid": ["E1", "E2", "E3", "E4"],
-            "prev_last_slot_utc": [
-                datetime(2026, 12, 16, 23, 50, tzinfo=UTC),
-                datetime(2026, 12, 16, 23, 50, tzinfo=UTC),
-                datetime(2026, 12, 16, 23, 50, tzinfo=UTC),
-                datetime(2026, 12, 16, 23, 0, tzinfo=UTC),
-            ],
-            "prev_status": ["AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE"],
-        }
-    )
-
-    rows = []
+    # E4 has last seen at 23:00Z (60 min gap > threshold), so no carry-in.
+    last_slot = _at(16, 23, 50)
+    rows = [("L1", uid, "PPC", last_slot, "AVAILABLE") for uid in ("E1", "E2", "E3")]
+    rows.append(("L1", "E4", "PPC", _at(16, 23, 0), "AVAILABLE"))
     for ts in slots:
         rows.append(("L1", "E1", "PPC", ts, "AVAILABLE"))
         rows.append(("L1", "E2", "PPC", ts, "CHARGING"))
@@ -210,7 +203,7 @@ def test_midnight_carry_over_and_midnight_flip():
             rows.append(("L1", "E3", "PPC", ts, "AVAILABLE"))
         rows.append(("L1", "E4", "PPC", ts, "AVAILABLE"))
 
-    out = build_day_intervals(DAY, _obs_df(rows), slots, prev_day_tail=prev_tail)
+    out = _build(rows, slots)
     _assert_day_partition_invariant(out)
 
     by_uid = {uid: grp.to_dicts() for (uid,), grp in out.group_by(["evse_uid"])}
@@ -238,7 +231,7 @@ def test_duplicate_evse_uid_across_locations_stays_independent():
         rows.append(("LOC_OLD", "SHARED_UID", "PPC", ts, "CHARGING"))
         rows.append(("LOC_NEW", "SHARED_UID", "PPC", ts, "AVAILABLE"))
 
-    out = build_day_intervals(DAY, _obs_df(rows), slots)
+    out = _build(rows, slots)
     _assert_day_partition_invariant(out)
     obs = out.filter(pl.col("interval_kind") == "observed").sort("location_id").to_dicts()
     assert [(r["location_id"], r["evse_uid"], r["status"]) for r in obs] == [
@@ -264,7 +257,7 @@ def test_duplicate_evse_uid_across_locations_stays_independent():
     ],
 )
 def test_observed_status_maps_to_its_uptime_bucket(status, expected):
-    out = build_day_intervals(DAY, _obs_df([("L", "E", "PPC", DAY_START, status)]), [DAY_START])
+    out = _build([("L", "E", "PPC", DAY_START, status)], [DAY_START])
     observed = out.filter(pl.col("interval_kind") == "observed")
     assert observed["uptime_bucket"].to_list() == [expected]
 
@@ -274,8 +267,70 @@ def test_observed_status_maps_to_its_uptime_bucket(status, expected):
     [([DAY_START], "archive_gap"), (_all_day_slots(), "evse_absent")],
 )
 def test_time_without_observations_is_unobserved(archive_slots, kind):
-    out = build_day_intervals(
-        DAY, _obs_df([("L", "E", "PPC", DAY_START, "AVAILABLE")]), archive_slots
-    )
+    out = _build([("L", "E", "PPC", DAY_START, "AVAILABLE")], archive_slots)
     gaps = out.filter(pl.col("interval_kind") != "observed")
     assert gaps.select("interval_kind", "uptime_bucket").rows() == [(kind, "unobserved")]
+
+
+def _rows(out: pl.DataFrame) -> list[tuple]:
+    return out.select(
+        "interval_kind", "status", "duration_sec", "is_transition_in", "carried_in_from_prev_day"
+    ).rows()
+
+
+def test_midnight_follows_the_same_rule_as_the_rest_of_the_day():
+    seen = [("L", "E", "PPC", _at(16, 23, 40), "AVAILABLE")]
+    seen += [("L", "E", "PPC", ts, "OUTOFORDER") for ts in _all_day_slots()]
+    before = _build(seen, _all_day_slots(date(2026, 12, 16)), day=date(2026, 12, 16))
+    after = _build(seen, _all_day_slots())
+
+    # 23:40 and 00:00 are 20 minutes apart: up until midnight, then one transition.
+    assert _rows(before)[-1] == ("observed", "AVAILABLE", 1200, False, False)
+    assert _rows(after) == [("observed", "OUTOFORDER", DAY_SECONDS, True, False)]
+
+
+def test_gap_across_midnight_is_unobserved_on_both_sides():
+    seen = [("L", "E", "PPC", _at(16, 23, 40), "AVAILABLE")]
+    seen += [("L", "E", "PPC", ts, "OUTOFORDER") for ts in _all_day_slots()[1:]]
+    before = _build(seen, _all_day_slots(date(2026, 12, 16)), day=date(2026, 12, 16))
+    after = _build(seen, _all_day_slots())
+
+    assert _rows(before)[-1] == ("evse_absent", None, 600, False, False)
+    assert _rows(after)[0] == ("evse_absent", None, 600, False, False)
+    assert not after["is_transition_in"].any()
+
+
+def test_gap_is_split_by_cause():
+    lost = {_at(17, 0, 10), _at(17, 0, 20)}
+    archive = [ts for ts in _all_day_slots() if ts not in lost]
+    seen = [ts for ts in archive if ts != _at(17, 0, 30)]
+    out = _build([("L", "E", "PPC", ts, "AVAILABLE") for ts in seen], archive)
+    _assert_day_partition_invariant(out)
+    assert [(r[0], r[2]) for r in _rows(out)] == [
+        ("observed", 600),
+        ("archive_gap", 1200),
+        ("evse_absent", 600),
+        ("observed", DAY_SECONDS - 2400),
+    ]
+
+
+def test_charge_point_absent_all_day_is_unobserved_all_day():
+    slots = _all_day_slots()
+    rows = [("L", "E1", "AAA", ts, "AVAILABLE") for ts in slots]
+    out = _build(rows, slots, points=[("L", "E1", "AAA"), ("L", "E2", "AAA")])
+    _assert_day_partition_invariant(out)
+    assert out["duration_sec"].sum() == 2 * DAY_SECONDS
+    assert _rows(out.filter(pl.col("evse_uid") == "E2")) == [
+        ("evse_absent", None, DAY_SECONDS, False, False)
+    ]
+
+
+def test_day_without_any_snapshot_is_an_archive_gap():
+    out = _build([], [], points=[("L", "E", "AAA")])
+    assert _rows(out) == [("archive_gap", None, DAY_SECONDS, False, False)]
+
+
+def test_unpublished_charge_point_is_ignored():
+    rows = [("L", "HIDDEN", "AAA", DAY_START, "AVAILABLE")]
+    out = _build(rows, _all_day_slots(), points=[("L", "E", "AAA")])
+    assert out["evse_uid"].unique().to_list() == ["E"]
