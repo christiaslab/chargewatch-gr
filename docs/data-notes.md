@@ -1,8 +1,7 @@
 # Data notes
 
 Findings from analysing real snapshots of both feeds, 2026-09-19. Every claim here was
-measured, not assumed. These findings are the reason for the data rules in `CLAUDE.md`
-and for much of the product thesis.
+measured, not assumed. These findings are the reason for the data rules in `AGENTS.md`.
 
 ## Sources
 
