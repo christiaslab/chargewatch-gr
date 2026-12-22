@@ -3,7 +3,7 @@ targets the same object."""
 
 from datetime import UTC, datetime
 
-from chargewatch.raw.layout import SLOT_MINUTES, object_name
+from chargewatch_raw.layout import SLOT_MINUTES, object_name
 
 __all__ = ["SLOT_MINUTES", "object_name", "slot_time"]
 

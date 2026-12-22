@@ -32,7 +32,15 @@ SA="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 SCHEDULER_SA_NAME="chargewatch-scheduler"
 SCHEDULER_SA="${SCHEDULER_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 
-echo "==> project=${PROJECT_ID} region=${REGION} bucket=${BUCKET} service=${SERVICE_NAME}"
+# Recorded as a label on the revision, so production can be traced to a commit. The suffix
+# marks a deploy from a tree with uncommitted changes.
+COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
+TREE_STATUS="$(git -C "${REPO_ROOT}" status --porcelain)"
+if [ -n "${TREE_STATUS}" ]; then
+  COMMIT="${COMMIT}-dirty"
+fi
+
+echo "==> project=${PROJECT_ID} region=${REGION} bucket=${BUCKET} service=${SERVICE_NAME} commit=${COMMIT}"
 
 gcloud config set project "${PROJECT_ID}"
 gcloud config set run/region "${REGION}"
@@ -49,7 +57,8 @@ gcloud run deploy "${SERVICE_NAME}" \
   --cpu 1 \
   --memory 256Mi \
   --timeout 120 \
-  --set-env-vars "GCS_BUCKET=${BUCKET}"
+  --set-env-vars "GCS_BUCKET=${BUCKET}" \
+  --update-labels "commit=${COMMIT}"
 
 # Service-scoped, not project-scoped: chargewatch-scheduler gets no other
 # permission anywhere (see setup-gcp.sh's note on this SA). This binding could

@@ -12,7 +12,7 @@ from chargewatch_lake.geo import (
     assign_elstat_region,
     normalize_city_latin,
 )
-from chargewatch_lake.silver import classify_power, classify_power_band
+from chargewatch_lake.power import classify_power, classify_power_band
 
 
 @pytest.mark.parametrize(

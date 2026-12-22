@@ -5,6 +5,9 @@ silently changing a line above.
 
 *Locked 2026-09-19/20.*
 
+*Note, 2026-12-22: `docs/roadmap.md` and `docs/operations.md` were moved out of the public
+repository on 2026-12-18. Entries here and in `docs/specs/` that name them keep their text.*
+
 ---
 
 ### 1. GCP, not AWS

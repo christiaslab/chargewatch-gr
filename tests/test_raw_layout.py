@@ -3,9 +3,8 @@ from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
-from chargewatch import raw as raw_pkg
 from chargewatch.logger import slot as logger_slot
-from chargewatch.raw.layout import (
+from chargewatch_raw.layout import (
     DEFAULT_PREFIX,
     FEEDS,
     SLOT_MINUTES,
@@ -15,19 +14,6 @@ from chargewatch.raw.layout import (
     listing_prefix,
     object_name,
 )
-
-
-def test_raw_package_exports_layout_surface():
-    for symbol in raw_pkg.__all__:
-        assert hasattr(raw_pkg, symbol)
-    assert raw_pkg.RawObject is RawObject
-    assert raw_pkg.object_name is object_name
-    assert raw_pkg.listing_prefix is listing_prefix
-    assert raw_pkg.iter_raw_objects is iter_raw_objects
-    assert raw_pkg.MalformedObjectNameError is MalformedObjectNameError
-    assert raw_pkg.FEEDS == ("dynamic", "static")
-    assert raw_pkg.DEFAULT_PREFIX == "raw"
-    assert raw_pkg.SLOT_MINUTES == 10
 
 
 def test_seeded_round_trip_and_boundary_cases():
