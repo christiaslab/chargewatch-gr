@@ -8,11 +8,16 @@
 
 The national registry (Μ.Υ.Φ.Α.Η.) publishes the live status of about 10,200 public charge
 points every 10 minutes. Each file replaces the last, so the feed cannot say how reliable an
-operator has been, or whether a reported status is still true. ChargeWatch GR keeps every
-snapshot and measures what a single one cannot show.
+operator has been, or whether a reported status is still true. ChargeWatch GR archives the feed
+every 10 minutes and measures what a single snapshot cannot show.
 
 **Live dashboard: [chargewatch-gr.streamlit.app](https://chargewatch-gr.streamlit.app)**,
 with stale status and a data-quality scorecard per operator, computed from the current feed.
+
+<img src="docs/images/stale-share.svg" width="720" alt="41.5% of 10,179 charge points report a status older than 24 hours on 2026-12-22, with one bar for each operator that has at least 20 charge points">
+
+*Figures from the dashboard on 2026-12-22. A low share does not prove a live feed: some
+operators stamp every record when they send the file.*
 
 ## What the data shows
 
@@ -33,26 +38,36 @@ Gold layer below.
 ## Architecture
 
 ```mermaid
-flowchart LR
-    feed["National feed<br/>every 10 min + daily"]
-    dash["Live dashboard<br/>Streamlit"]
-    logger["Logger<br/>Cloud Run"]
-    raw[("Raw archive<br/>Cloud Storage, immutable")]
-    bronze["Bronze<br/>typed Parquet"]
-    contracts["Contracts<br/>checks + quarantine"]
-    silver["Silver<br/>status intervals"]
-    gold["Gold<br/>uptime marts"]
-
-    feed --> dash
-    feed --> logger --> raw --> bronze --> contracts --> silver --> gold
+flowchart TB
+    subgraph prod["Production"]
+        direction LR
+        feed["National feed<br/>every 10 min + daily"]
+        dash["Live dashboard<br/>Streamlit"]
+        logger["Logger<br/>Cloud Run"]
+        raw[("Raw archive<br/>Cloud Storage")]
+        feed --> dash
+        feed --> logger --> raw
+    end
+    subgraph dev["Verified in dev"]
+        direction LR
+        bronze["Bronze<br/>typed Parquet"]
+        contracts["Contracts<br/>checks + quarantine"]
+        silver["Silver<br/>status intervals"]
+        bronze --> contracts --> silver
+    end
+    subgraph planned["Planned"]
+        direction LR
+        gold["Gold<br/>uptime marts"]
+        ask["Questions<br/>in plain language"]
+        gold --> ask
+    end
+    prod --> dev --> planned
 
     classDef dev stroke:#b45309,stroke-width:2px;
-    classDef planned stroke-dasharray: 5 5,color:#666;
+    classDef planned stroke-dasharray: 5 5;
     class bronze,contracts,silver dev;
-    class gold planned;
+    class gold,ask planned;
 ```
-
-Plain boxes run in production, amber boxes are verified in dev, the dashed box is planned.
 
 | Layer | What it does | Status |
 |---|---|---|
@@ -62,16 +77,20 @@ Plain boxes run in production, amber boxes are verified in dev, the dashed box i
 | Contracts | Validates the day and quarantines records that do not match | Verified in dev |
 | Silver | Turns snapshots into status intervals, with city, region and AC/DC class per charge point | Verified in dev, on one day of data |
 | Gold | Uptime by operator, region and city, in Postgres | Planned |
+| Questions | Ask in plain language and get an answer from defined metrics, through a read-only query agent and an MCP server | Planned, after Gold |
 
 The dev layers run on demand in a separate Google Cloud project; no schedule is active yet. On
-2026-12-17, Silver reduced 1,464,397 status readings to 21,774 intervals. Measured runs are in
+2026-12-17, Silver reduced 1,464,397 status readings to 21,774 intervals. No language model is
+used today; the planned query agent will read only the Gold layer. Measured runs are in
 [`CHANGELOG.md`](CHANGELOG.md), and the reason for each choice, with what would reverse it, is
 in [`docs/decisions.md`](docs/decisions.md).
 
 Two rules shape the design:
 
 - **The archive comes first.** A missed snapshot is lost for good, so the logger only fetches
-  and stores. It has no database, parsing or validation that could stop a write.
+  and stores. It has no database, parsing or validation that could stop a write. In the 90
+  days to 2026-12-22 it stored 12,950 of 12,960 scheduled snapshots; the ten missing ones fall
+  in one outage of the source.
 - **Raw files are never changed.** Writes are create-only, and every later layer can be rebuilt
   from them.
 

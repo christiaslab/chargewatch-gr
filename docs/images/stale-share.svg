@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 533" width="720" height="533" role="img" aria-labelledby="title desc">
+<title id="title">Stale status share by operator, 2026-12-22 19:04 UTC</title>
+<desc id="desc">41.5% of 10,179 charge points report a status older than 24 hours. By operator: BLK 100%, OPM 80%, FRZ 80%, WAV 76%, JLT 74%, NRG 72%, FYS 66%, EMU 52%, ZAP 50%, HEC 48%, EVR 46%, EVZ 31%, 2E4 17%, PPC 1%, LDL 0%, ELE 0%, 7X3 0%.</desc>
+<style>
+  text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 12px; fill: #666666 }
+  .surface { fill: #ffffff } .ink { fill: #191919 } .bar { fill: #257de0 }
+  .grid { stroke: #e7e7e7 } .national { stroke: #191919 }
+  .hero { font-size: 34px; font-weight: 600 } .title { font-size: 14px; font-weight: 600 }
+  .end { text-anchor: end } .mid { text-anchor: middle }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #9c9c9c } .surface { fill: #191919 } .ink { fill: #efefef } .bar { fill: #338ced }
+    .grid { stroke: #303030 } .national { stroke: #efefef }
+  }
+</style>
+<rect class="surface" width="720" height="533" rx="8"/>
+<text class="ink hero" x="20" y="48">41.5%</text>
+<text class="ink title" x="122" y="34">of charge points report a status older than 24 hours</text>
+<text x="122" y="52">10,179 charge points, 36 operators, snapshot 2026-12-22 19:04 UTC</text>
+<text class="ink title" x="20" y="94">Stale share by operator</text>
+<text x="190" y="94">operators with at least 20 charge points</text>
+<line class="grid" x1="64.0" x2="64.0" y1="138" y2="499"/>
+<text class="mid" x="64.0" y="517">0%</text>
+<line class="grid" x1="180.0" x2="180.0" y1="138" y2="499"/>
+<text class="mid" x="180.0" y="517">20%</text>
+<line class="grid" x1="296.0" x2="296.0" y1="138" y2="499"/>
+<text class="mid" x="296.0" y="517">40%</text>
+<line class="grid" x1="412.0" x2="412.0" y1="138" y2="499"/>
+<text class="mid" x="412.0" y="517">60%</text>
+<line class="grid" x1="528.0" x2="528.0" y1="138" y2="499"/>
+<text class="mid" x="528.0" y="517">80%</text>
+<line class="grid" x1="644.0" x2="644.0" y1="138" y2="499"/>
+<text class="mid" x="644.0" y="517">100%</text>
+<text class="end" x="56" y="156.5">BLK</text>
+<path class="bar" d="M64 146.0h576.0a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-576.0z"/>
+<text x="651.0" y="156.5">100%</text>
+<text class="end" x="56" y="177.5">OPM</text>
+<path class="bar" d="M64 167.0h460.0a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-460.0z"/>
+<text x="535.0" y="177.5">80%</text>
+<text class="end" x="56" y="198.5">FRZ</text>
+<path class="bar" d="M64 188.0h460.0a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-460.0z"/>
+<text x="535.0" y="198.5">80%</text>
+<text class="end" x="56" y="219.5">WAV</text>
+<path class="bar" d="M64 209.0h436.8a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-436.8z"/>
+<text x="511.8" y="219.5">76%</text>
+<text class="end" x="56" y="240.5">JLT</text>
+<path class="bar" d="M64 230.0h425.2a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-425.2z"/>
+<text x="500.2" y="240.5">74%</text>
+<text class="end" x="56" y="261.5">NRG</text>
+<path class="bar" d="M64 251.0h413.6a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-413.6z"/>
+<text x="488.6" y="261.5">72%</text>
+<text class="end" x="56" y="282.5">FYS</text>
+<path class="bar" d="M64 272.0h378.8a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-378.8z"/>
+<text x="453.8" y="282.5">66%</text>
+<text class="end" x="56" y="303.5">EMU</text>
+<path class="bar" d="M64 293.0h297.6a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-297.6z"/>
+<text x="372.6" y="303.5">52%</text>
+<text class="end" x="56" y="324.5">ZAP</text>
+<path class="bar" d="M64 314.0h286.0a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-286.0z"/>
+<text x="361.0" y="324.5">50%</text>
+<text class="end" x="56" y="345.5">HEC</text>
+<path class="bar" d="M64 335.0h274.4a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-274.4z"/>
+<text x="349.4" y="345.5">48%</text>
+<text class="end" x="56" y="366.5">EVR</text>
+<path class="bar" d="M64 356.0h262.8a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-262.8z"/>
+<text x="337.8" y="366.5">46%</text>
+<text class="end" x="56" y="387.5">EVZ</text>
+<path class="bar" d="M64 377.0h175.8a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-175.8z"/>
+<text x="250.8" y="387.5">31%</text>
+<text class="end" x="56" y="408.5">2E4</text>
+<path class="bar" d="M64 398.0h94.6a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-94.6z"/>
+<text x="169.6" y="408.5">17%</text>
+<text class="end" x="56" y="429.5">PPC</text>
+<path class="bar" d="M64 419.0h2.9a2.9 2.9 0 0 1 2.9 2.9v7.2a2.9 2.9 0 0 1 -2.9 2.9h-2.9z"/>
+<text x="76.8" y="429.5">1%</text>
+<text class="end" x="56" y="450.5">LDL</text>
+<text x="71.0" y="450.5">0%</text>
+<text class="end" x="56" y="471.5">ELE</text>
+<text x="71.0" y="471.5">0%</text>
+<text class="end" x="56" y="492.5">7X3</text>
+<text x="71.0" y="492.5">0%</text>
+<line class="national" x1="304.7" x2="304.7" y1="136" y2="499"/>
+<text class="ink mid" x="304.7" y="130">National 41.5%</text>
+</svg>
