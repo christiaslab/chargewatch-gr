@@ -1,7 +1,7 @@
 [project]
 name = "chargewatch"
 version = "0.1.0"
-description = "Agentic analytics over Greek EV-charging open data"
+description = "Archive and analytics for Greek EV-charging open data"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
