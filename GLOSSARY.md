@@ -22,4 +22,6 @@ Domain terms for chargewatch-gr. Code, docs and reviews use these names.
 - **Bronze**: daily structured Parquet tables in DuckLake (`bronze.dynamic_evse_snapshots`, `bronze.static_evse_snapshots`, `bronze.static_locations`, `bronze.ingest_manifest`), recomputable from the raw archive and feeding M3 contracts and Silver transitions.
 - **Quarantine**: daily DuckLake tables (`quarantine.unmatched_charge_points`, `quarantine.contract_violations`, `quarantine.validation_runs`) recording outer-join orphans, Tier 2 contract defects, and per-day M3 validation summaries without dropping records silently.
 - **Ingest manifest**: `bronze.ingest_manifest`, recording one row per loaded `(feed, slot_utc)` source object with row, duplicate, and dropped-key counts for idempotency.
-- **Silver**: downstream SCD-2 state-transition intervals and cleaned dimensions built from validated Bronze snapshots.
+- **Silver**: daily DuckLake tables (`silver.evse_status_intervals`, `silver.dim_charge_points`, `silver.silver_runs`) built from validated Bronze: status intervals, cleaned charge-point dimensions, and one run summary per day.
+- **Status interval**: an unbroken run of one status for one charge point, clipped to the UTC day. Time without observations is its own interval, never counted as up or down.
+- **Gold**: planned uptime marts in Postgres, built from Silver. Not implemented yet.

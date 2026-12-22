@@ -1,5 +1,7 @@
 # Role -> model mapping.
 #
+# Planned roles only: no agent exists yet and no runtime code reads this file.
+#
 # Rules:
 #   - Pin EXACT versions. Never use "-latest" aliases: evals become meaningless if the
 #     model changes underneath them.

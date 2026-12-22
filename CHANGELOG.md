@@ -1,14 +1,13 @@
 # Changelog
 
-Notable milestones shipped in ChargeWatch GR. Dates are UTC.
-
-## Unreleased
-
-- **Silver SCD-2 transitions (Increment A, verified in dev):** Added owner-approved `docs/specs/transitions-gold.md`, vectorised Polars day-clipped SCD-2 interval builder (`cw.silver.evse_status_intervals`), cleaned daily charge-point dimensions (`cw.silver.dim_charge_points`) with ELOT 743 Greek-to-Latin city normalisation, offline 13-region ELSTAT NUTS-2 assignment, and AC/DC power classification, M3 validation prerequisite gate, `cw.silver.silver_runs`, `chargewatch-lake silver`, and offline unit/DuckLake tests. Verified on `2026-12-17` (`1,464,397` Bronze matched rows compacted to `21,774` intervals, `67.25x` compression, `10,176` charge points, `11,582` transitions, `0` duration-accounting errors, `100%` ELSTAT coverage, idempotent on repeat run).
-- Consolidated M2/M3 validation and test hygiene: collapsed `validate_day` to single-pass temp staging over Bronze Parquet, extracted shared lake test helpers, archived completed task briefs, and updated public docs with M3 dev proof.
+Notable milestones in ChargeWatch GR, grouped by the UTC date they reached `main`. There are no
+tagged releases yet.
 
 ## 2026-12-18
 
+- **Silver SCD-2 transitions (Increment A, verified in dev):** Added `docs/specs/transitions-gold.md`, vectorised Polars day-clipped SCD-2 interval builder (`cw.silver.evse_status_intervals`), cleaned daily charge-point dimensions (`cw.silver.dim_charge_points`) with ELOT 743 Greek-to-Latin city normalisation, offline 13-region ELSTAT NUTS-2 assignment, and AC/DC power classification, M3 validation prerequisite gate, `cw.silver.silver_runs`, `chargewatch-lake silver`, and offline unit/DuckLake tests. Verified on `2026-12-17` (`1,464,397` Bronze matched rows compacted to `21,774` intervals, `67.25x` compression, `10,176` charge points, `11,582` transitions, `0` duration-accounting errors, `100%` ELSTAT coverage, idempotent on repeat run).
+- **Scheduled audit:** Added a weekly workflow that runs the full check suite on `main` and tracks failures in an issue.
+- **M2/M3 consolidation:** Collapsed `validate_day` to single-pass temp staging over Bronze Parquet and extracted shared lake test helpers.
 - **M3 Contracts and quarantine (verified in dev):** Added `cw.bronze.static_locations` (any-false-wins publish parity), two-tier Pydantic v2 raw envelope and entity contracts, atomic DuckLake `cw.quarantine.*` tables (`unmatched_charge_points`, `contract_violations`, `validation_runs`), `chargewatch-lake validate`, and real-fixture parity tests against `dashboard/snapshot.py`. Verified on `2026-12-17` (`4,398` static locations, `39` unpublished, `10,176` published charge points, `80` `dynamic_only` orphans quarantined, `0` contract violations, identical counts on repeat run).
 - **Public repository hygiene:** Unified repository agent guidance into `AGENTS.md` with `CLAUDE.md` importing `@AGENTS.md`; kept internal planning and operational logs outside the public repository; streamlined `CONTRIBUTING.md` and `SECURITY.md`.
 - **M2 Bronze Cloud Run Job (verified in dev):** Extracted canonical raw object layout into the stdlib-only `packages/raw-layout/` package (`chargewatch-raw-layout`), added `Dockerfile.lake` and `Dockerfile.lake.dockerignore`, added `--day yesterday|today` support, and provisioned the dev Artifact Registry, Cloud Run v2 Job (`chargewatch-bronze-loader`), and paused daily Cloud Scheduler trigger in `infra/dev/`. Verified on `2026-12-17` (`1,485,190` dynamic rows, `10,279` static rows, `4` Hive-partitioned Parquet files, idempotent skip on repeat run).
