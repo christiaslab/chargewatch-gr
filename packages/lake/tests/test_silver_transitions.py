@@ -7,12 +7,11 @@ from datetime import UTC, date, datetime, timedelta
 import polars as pl
 import pytest
 
-from chargewatch_lake.silver import (
+from chargewatch_lake.intervals import (
     CADENCE_SEC,
     DAY_SECONDS,
     GAP_THRESHOLD_SEC,
     build_day_intervals,
-    classify_uptime_bucket,
 )
 
 DAY = date(2026, 12, 17)
@@ -249,21 +248,34 @@ def test_duplicate_evse_uid_across_locations_stays_independent():
 
 
 @pytest.mark.parametrize(
-    ("kind", "status", "expected"),
+    ("status", "expected"),
     [
-        ("observed", "AVAILABLE", "up"),
-        ("observed", "CHARGING", "up"),
-        ("observed", "RESERVED", "up"),
-        ("observed", "OUTOFORDER", "down"),
-        ("observed", "INOPERATIVE", "down"),
-        ("observed", "BLOCKED", "down"),
-        ("observed", "UNKNOWN", "ocpi_unknown"),
-        ("observed", "PLANNED", "not_live"),
-        ("observed", "REMOVED", "not_live"),
-        ("observed", "MISSING", "invalid"),
-        ("archive_gap", None, "unobserved"),
-        ("evse_absent", None, "unobserved"),
+        ("AVAILABLE", "up"),
+        ("CHARGING", "up"),
+        ("RESERVED", "up"),
+        ("OUTOFORDER", "down"),
+        ("INOPERATIVE", "down"),
+        ("BLOCKED", "down"),
+        ("UNKNOWN", "ocpi_unknown"),
+        ("PLANNED", "not_live"),
+        ("REMOVED", "not_live"),
+        (None, "invalid"),
+        ("NOT_AN_OCPI_STATUS", "invalid"),
     ],
 )
-def test_classify_uptime_bucket(kind, status, expected):
-    assert classify_uptime_bucket(kind, status) == expected
+def test_observed_status_maps_to_its_uptime_bucket(status, expected):
+    out = build_day_intervals(DAY, _obs_df([("L", "E", "PPC", DAY_START, status)]), [DAY_START])
+    observed = out.filter(pl.col("interval_kind") == "observed")
+    assert observed["uptime_bucket"].to_list() == [expected]
+
+
+@pytest.mark.parametrize(
+    ("archive_slots", "kind"),
+    [([DAY_START], "archive_gap"), (_all_day_slots(), "evse_absent")],
+)
+def test_time_without_observations_is_unobserved(archive_slots, kind):
+    out = build_day_intervals(
+        DAY, _obs_df([("L", "E", "PPC", DAY_START, "AVAILABLE")]), archive_slots
+    )
+    gaps = out.filter(pl.col("interval_kind") != "observed")
+    assert gaps.select("interval_kind", "uptime_bucket").rows() == [(kind, "unobserved")]
