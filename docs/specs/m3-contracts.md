@@ -1,6 +1,6 @@
 # M3: Contracts spec
 
-*Status: approved by owner, implemented and verified in dev (2026-12-18). Implements the M3 Contracts milestone and resolves the location-level static publish parity edge cases noted in the 2026-12-16 audit. Read `AGENTS.md` and `GLOSSARY.md` first: their hard rules and domain terms bind every section below.*
+*Status: approved by owner, implemented and verified in dev (2026-12-18). Amended by `docs/specs/silver-corrections.md` (2026-12-22). Implements the M3 Contracts milestone and resolves the location-level static publish parity edge cases noted in the 2026-12-16 audit. Read `AGENTS.md` and `GLOSSARY.md` first: their hard rules and domain terms bind every section below.*
 
 ## 1. Goal
 

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import csv
 import json
+from pathlib import Path
 
 import pytest
 
@@ -85,6 +87,20 @@ def test_assign_elstat_region_covers_all_13_regions(
     assert (code, name) == (expected_code, expected_name), city_label
 
 
+def test_every_listed_town_gets_its_own_region():
+    path = Path(__file__).parent / "fixtures" / "greek_towns.csv"
+    with path.open(encoding="utf-8", newline="") as source:
+        towns = list(csv.DictReader(source))
+    assert len(towns) >= 40
+    wrong = {
+        row["town"]: (row["region"], found)
+        for row in towns
+        if (found := assign_elstat_region(float(row["latitude"]), float(row["longitude"]))[0])
+        != row["region"]
+    }
+    assert wrong == {}
+
+
 def test_assign_elstat_region_rejects_missing_or_out_of_greece_coords():
     assert assign_elstat_region(None, 23.7) == (UNKNOWN_REGION_CODE, UNKNOWN_REGION_NAME)
     assert assign_elstat_region(37.9, None) == (UNKNOWN_REGION_CODE, UNKNOWN_REGION_NAME)
@@ -123,3 +139,25 @@ def test_classify_power_handles_ac_dc_mixed_fallback_and_unknown():
     assert classify_power(None) == ("UNKNOWN", None, "UNKNOWN")
     assert classify_power("not-json") == ("UNKNOWN", None, "UNKNOWN")
     assert classify_power_band(50.0) == "22-50kW"
+
+
+@pytest.mark.parametrize(
+    ("volts", "expected"),
+    [
+        (230, ("AC", 22.08, "7.4-22kW")),  # line to neutral, as OCPI 2.2.1 defines it
+        (400, ("AC", 22.17, "7.4-22kW")),  # line to line
+        (300, ("AC", None, "UNKNOWN")),
+        (690, ("AC", None, "UNKNOWN")),
+    ],
+)
+def test_three_phase_power_follows_the_stated_voltage(volts, expected):
+    connector = {"power_type": "AC_3_PHASE", "max_voltage": volts, "max_amperage": 32}
+    assert classify_power(json.dumps([connector])) == expected
+
+
+@pytest.mark.parametrize(
+    ("kw", "band"),
+    [(7.4, "<=7.4kW"), (7.6, "7.4-22kW"), (22.4, "7.4-22kW"), (22.5, "22-50kW"), (160, ">150kW")],
+)
+def test_power_band_limits_allow_two_percent(kw, band):
+    assert classify_power_band(kw) == band

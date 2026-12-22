@@ -1,6 +1,6 @@
 # Transitions (SCD-2) and Gold marts spec
 
-*Status: approved by owner (2026-12-18). Increment A (Silver) is implemented and verified in dev on one day, 2026-12-17; Increment B (Gold) is not started. Implements the Silver SCD-2 transitions and Gold marts milestone in two increments (Increment A: Silver Polars SCD-2 in DuckLake; Increment B: Gold SQLMesh marts in Neon Postgres behind `agent_ro`). Read `AGENTS.md`, `GLOSSARY.md`, `docs/decisions.md`, and `docs/specs/m3-contracts.md` first: their hard rules and domain terms bind every section below.*
+*Status: approved by owner (2026-12-18). Increment A (Silver) is implemented and verified in dev on one day, 2026-12-17; Increment B (Gold) is not started. Amended by `docs/specs/silver-corrections.md` (2026-12-22). Implements the Silver SCD-2 transitions and Gold marts milestone in two increments (Increment A: Silver Polars SCD-2 in DuckLake; Increment B: Gold SQLMesh marts in Neon Postgres behind `agent_ro`). Read `AGENTS.md`, `GLOSSARY.md`, `docs/decisions.md`, and `docs/specs/m3-contracts.md` first: their hard rules and domain terms bind every section below.*
 
 ## 1. Goal
 

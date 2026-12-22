@@ -17,7 +17,6 @@ from chargewatch_lake.catalog import (
     init_bronze_schema,
 )
 from chargewatch_lake.cli import main as cli_main
-from chargewatch_lake.extract import BronzeExtractError
 from chargewatch_raw.layout import MalformedObjectNameError, RawObject
 
 
@@ -135,7 +134,7 @@ def test_multi_day_isolation_and_empty_day_skip(tmp_path):
         con.close()
 
 
-def test_malformed_object_and_corrupt_zip_do_not_corrupt_existing_day(tmp_path):
+def test_malformed_name_aborts_and_corrupt_zip_costs_one_slot(tmp_path):
     raw_root = tmp_path / "raw_store"
     lake_dir = tmp_path / "lake"
     catalog_file = tmp_path / "catalog.ducklake"
@@ -161,15 +160,14 @@ def test_malformed_object_and_corrupt_zip_do_not_corrupt_existing_day(tmp_path):
         )
         (raw_root / bad_name).unlink()
 
-        # Corrupt zip on a second valid slot aborts before DuckLake transaction commits
-        # and cleans up temporary staging tables on the shared connection.
+        # A corrupt file keeps its manifest row, marked failed, and costs only its own slot.
         corrupt_obj = RawObject("dynamic", datetime(2026, 12, 6, 6, 10, tzinfo=UTC))
         write_raw(raw_root, corrupt_obj.name, b"corrupt zip bytes")
-        with pytest.raises(BronzeExtractError):
-            load_day(con, store, "dynamic", day)
-        assert (
-            con.execute(f"SELECT COUNT(*) FROM {DYNAMIC_TABLE}").fetchone()[0] == first.rows_written
-        )
+        second = load_day(con, store, "dynamic", day)
+        assert (second.rows_written, second.failed_objects) == (first.rows_written, 1)
+        assert con.execute(
+            f"SELECT row_count, contract_status FROM {MANIFEST_TABLE} ORDER BY slot_utc"
+        ).fetchall() == [(first.rows_written, "passed"), (0, "failed")]
         temp_tables = {
             row[0]
             for row in con.execute(

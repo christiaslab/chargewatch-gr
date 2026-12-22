@@ -57,7 +57,7 @@ def test_real_fixture_end_to_end_silver_and_idempotency(tmp_path):
         init_lake_schemas(con)
         load_day(con, store, "static", day)
         load_day(con, store, "dynamic", day)
-        val_res = validate_day(con, day, raw_store=store)
+        val_res = validate_day(con, day)
 
         first = build_silver_day(con, day)
         assert first.status == "built"
@@ -84,6 +84,11 @@ def test_real_fixture_end_to_end_silver_and_idempotency(tmp_path):
             [day],
         ).fetchall()[0][0]
         assert shared_count == 2
+
+        # The trimmed static fixture names no operator, so it comes from the dynamic feed.
+        for table in (SILVER_DIM_TABLE, SILVER_INTERVALS_TABLE):
+            parties = con.execute(f"SELECT DISTINCT party_id FROM {table}").fetchall()
+            assert {row[0] for row in parties} == {"PPC", "NRG", "LDL", "JLT", "WAV"}
 
         # Every active charge point sums to exactly 86,400 seconds.
         bad_sums = con.execute(
@@ -218,7 +223,7 @@ def test_multi_day_carry_over_bulk_stamp_and_cli(tmp_path, monkeypatch, capsys):
 
     for d_str in ("2026-12-16", "2026-12-17"):
         assert cli_main(["load", "--day", d_str, "--raw-dir", str(raw_root)]) == 0
-        assert cli_main(["validate", "--day", d_str, "--raw-dir", str(raw_root)]) == 0
+        assert cli_main(["validate", "--day", d_str]) == 0
         assert cli_main(["silver", "--day", d_str]) == 0
     lines = [json.loads(line) for line in capsys.readouterr().out.strip().splitlines()]
     silver_day2 = [
@@ -233,7 +238,7 @@ def test_multi_day_carry_over_bulk_stamp_and_cli(tmp_path, monkeypatch, capsys):
             f"""
             SELECT interval_kind, status, carried_in_from_prev_day, is_transition_in, prev_status
             FROM {SILVER_INTERVALS_TABLE}
-            WHERE dt = ?
+            WHERE dt = ? AND evse_uid = 'E1'
             ORDER BY valid_from_utc
             """,
             [day2],

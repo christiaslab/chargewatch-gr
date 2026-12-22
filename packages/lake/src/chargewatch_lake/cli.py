@@ -19,7 +19,7 @@ from chargewatch_lake.bronze import (
 from chargewatch_lake.catalog import connect_ducklake, init_lake_schemas
 from chargewatch_lake.contracts import ContractViolationError
 from chargewatch_lake.settings import LakeSettings
-from chargewatch_lake.silver import SilverPrerequisiteError, build_silver_day
+from chargewatch_lake.silver import SilverPrerequisiteError, build_silver_day, stale_neighbours
 from chargewatch_lake.validate import validate_day
 from chargewatch_raw.layout import Feed
 
@@ -81,17 +81,6 @@ def _build_parser() -> argparse.ArgumentParser:
         required=True,
         type=_parse_day,
         help="UTC date to validate (YYYY-MM-DD, 'yesterday', or 'today')",
-    )
-    validate_parser.add_argument(
-        "--raw-dir",
-        type=Path,
-        default=None,
-        help="Optional local directory backing the raw archive instead of GCS",
-    )
-    validate_parser.add_argument(
-        "--bronze-only",
-        action="store_true",
-        help="Skip raw archive envelope checks and validate Bronze tables only",
     )
 
     silver_parser = sub.add_parser(
@@ -155,14 +144,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.command == "validate":
             init_lake_schemas(con)
-            raw_store = None if args.bronze_only else _make_raw_store(settings, args.raw_dir)
             try:
-                val_result = validate_day(
-                    con,
-                    args.day,
-                    raw_store=raw_store,
-                    raw_prefix=settings.raw_prefix,
-                )
+                val_result = validate_day(con, args.day)
             except ContractViolationError as exc:
                 print(
                     json.dumps(
@@ -181,8 +164,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.command == "silver":
             init_lake_schemas(con)
+            exit_code = 0
             try:
                 silver_result = build_silver_day(con, args.day)
+                print(json.dumps({"event": "silver_build", **silver_result.to_dict()}))
             except SilverPrerequisiteError as exc:
                 print(
                     json.dumps(
@@ -195,11 +180,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                     ),
                     file=sys.stderr,
                 )
-                return 1
-            print(json.dumps({"event": "silver_build", **silver_result.to_dict()}))
-            return 0
+                exit_code = 1
+            # A day that can no longer be used changes its neighbours as well.
+            for neighbour in stale_neighbours(con, args.day):
+                rebuilt = build_silver_day(con, neighbour)
+                print(json.dumps({"event": "silver_rebuild", **rebuilt.to_dict()}))
+            return exit_code
 
         if args.command == "status":
+            init_lake_schemas(con)
             summary = bronze_status(con, days=args.days)
             print(json.dumps({"event": "bronze_status", "entries": summary}))
             return 0

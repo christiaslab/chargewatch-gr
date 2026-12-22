@@ -29,6 +29,8 @@ def test_real_fixture_raw_envelopes_pass():
         ("dynamic", {"Locations": "not-a-list"}, "schema drift"),
         ("static", {"Locations": []}, "empty 'Locations'"),
         ("static", {"Locations": [{"id": "L1", "evses": []}]}, "carrying 'publish'"),
+        ("dynamic", {"Locations": []}, "empty 'Locations'"),
+        ("dynamic", {"Locations": [{"id": "L1", "evses": []}]}, "lists no EVSE"),
         ("dynamic", {"Locations": [{"id": "  ", "evses": []}]}, "usable 'id'"),
         ("dynamic", {"Locations": [{"id": "L1", "charge_points": []}]}, "'evses' list"),
         (
@@ -194,3 +196,11 @@ def test_dynamic_evse_contract_rules():
         }
     )
     assert [v.rule for v in unknown] == ["unknown_status", "invalid_tariffs_json"]
+
+
+@pytest.mark.parametrize("raw", ["available", " AVAILABLE "])
+def test_status_that_needs_cleaning_is_a_format_defect_not_an_unknown_status(raw):
+    found = check_dynamic_evse(
+        {"location_id": "L1", "evse_uid": "E1", "status": raw, "connector_count": 1}
+    )
+    assert [(v.rule, v.observed_value) for v in found] == [("status_format", raw)]
