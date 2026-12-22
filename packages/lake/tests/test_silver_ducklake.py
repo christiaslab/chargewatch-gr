@@ -17,11 +17,8 @@ from chargewatch_lake.catalog import (
     init_lake_schemas,
 )
 from chargewatch_lake.cli import main as cli_main
-from chargewatch_lake.silver import (
-    DAY_SECONDS,
-    SilverPrerequisiteError,
-    build_silver_day,
-)
+from chargewatch_lake.intervals import DAY_SECONDS
+from chargewatch_lake.silver import SilverPrerequisiteError, build_silver_day
 from chargewatch_lake.validate import validate_day
 from chargewatch_raw.layout import RawObject
 

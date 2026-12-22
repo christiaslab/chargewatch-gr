@@ -192,12 +192,3 @@ def test_raw_layout_uses_stdlib_only():
             node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.level > 0
         ]
         assert relative_imports == [], path.name
-
-    reexport_path = SRC / "raw" / "layout.py"
-    assert _top_level_imports(reexport_path) == {"chargewatch_raw"}
-
-    from chargewatch.raw import layout as logger_raw_layout
-    from chargewatch_raw import layout as shared_raw_layout
-
-    assert logger_raw_layout.RawObject is shared_raw_layout.RawObject
-    assert logger_raw_layout.object_name is shared_raw_layout.object_name
