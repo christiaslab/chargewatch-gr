@@ -1,6 +1,6 @@
 # Transitions (SCD-2) and Gold marts spec
 
-*Status: approved by owner (2026-12-18). Both increments, A (Silver) and B (Gold), are implemented and verified in dev on 2026-12-14 to 2026-12-18. Amended by `docs/specs/silver-corrections.md` (2026-12-22) and, for Gold, by decision #30 (2026-12-23). Implements the Silver SCD-2 transitions and Gold marts milestone in two increments (Increment A: Silver Polars SCD-2 in DuckLake; Increment B: Gold tables and views in Neon Postgres behind `agent_ro`). Read `AGENTS.md`, `GLOSSARY.md`, `docs/decisions.md`, and `docs/specs/m3-contracts.md` first: their hard rules and domain terms bind every section below.*
+*Status: approved by owner (2026-12-18). Both increments, A (Silver) and B (Gold), are implemented and verified in dev on 2026-12-14 to 2026-12-18. Amended by `docs/specs/silver-corrections.md` (2026-12-22) and, for Gold, by decisions #30 and #31 (2026-12-23, `docs/specs/daily-run.md`). Implements the Silver SCD-2 transitions and Gold marts milestone in two increments (Increment A: Silver Polars SCD-2 in DuckLake; Increment B: Gold tables and views in Neon Postgres behind `agent_ro`). Read `AGENTS.md`, `GLOSSARY.md`, `docs/decisions.md`, and `docs/specs/m3-contracts.md` first: their hard rules and domain terms bind every section below.*
 
 ## 1. Goal
 
@@ -62,7 +62,7 @@ The spec defines both layers end-to-end so the Silver-to-Gold contract is locked
 
 **In:**
 - Implement `packages/lake/src/chargewatch_lake/gold.py` and `chargewatch-lake gold --day`: read `cw.silver.*` for one day, check it, and replace that day in Neon Postgres.
-- Add `packages/lake/src/chargewatch_lake/sql/gold_schema.sql`: the tables `gold.dim_charge_points` and `gold.daily_evse_uptime`, and the views `gold.daily_operator_uptime`, `gold.daily_region_uptime` and `gold.daily_city_uptime`.
+- Add `packages/lake/src/chargewatch_lake/sql/gold_schema.sql`: the tables `gold.days`, `gold.dim_charge_points` and `gold.daily_evse_uptime`, and the views `gold.daily_operator_uptime`, `gold.daily_region_uptime` and `gold.daily_city_uptime`.
 - Add `packages/lake/src/chargewatch_lake/sql/agent_ro.sql`: the locked-down `agent_ro` role (read-only `SELECT` on `gold.*`, denied writes and denied access to DuckLake catalog tables).
 - Offline tests of the build, the checks and the views, and an `agent_ro` privilege proof.
 - Live dev proof on Neon: build the loaded days, measure storage per day, run the `agent_ro` queries.
@@ -280,27 +280,29 @@ Grain: `dt` (one row per built UTC date).
 
 ### 7.1 Build and storage
 
-Full interval history stays in DuckLake (`cw.silver.evse_status_intervals` on GCS Parquet). Neon holds two tables and the views over them, in the `gold` schema of the database that also holds the DuckLake catalog (decision #4).
+Full interval history stays in DuckLake (`cw.silver.evse_status_intervals` on GCS Parquet). Neon holds three tables and the views over them, in the `gold` schema of a database of its own (decision #31).
 
-`chargewatch-lake gold --day YYYY-MM-DD|yesterday|today`:
-1. Reads `cw.silver.silver_runs` for the day. No row raises `GoldPrerequisiteError` and writes nothing. `skipped_empty` leaves the day without Gold rows.
+`chargewatch-lake gold` writes every day whose row in `gold.days` differs from `cw.silver.silver_runs`. `--day YYYY-MM-DD|yesterday|today` writes one day in any case. For each day it:
+1. Reads `cw.silver.silver_runs` for the day. No row raises `GoldPrerequisiteError` and writes nothing. `skipped_empty` leaves the day with only its row in `gold.days`.
 2. Aggregates the day's Silver rows per `(dt, location_id, evse_uid)` into a local DuckDB temp table.
 3. Runs the checks of 7.3 on that temp table. A day that fails a check never reaches Neon.
-4. Replaces the day in `gold.daily_evse_uptime` (`DELETE WHERE dt = ?`, then `INSERT`) and all of `gold.dim_charge_points` from the latest built Silver day, in one Postgres transaction.
-5. Does the same for the previous and the next day when Silver has built them, because a Silver build can change its neighbours.
-6. Prints one JSON line per day, `{"event": "gold_build", ...}`.
+4. Replaces the day in `gold.daily_evse_uptime` and `gold.days` (`DELETE WHERE dt = ?`, then `INSERT`), in one Postgres transaction. The latest built day also replaces all of `gold.dim_charge_points`.
+5. Prints one JSON line, `{"event": "gold_build", ...}`.
 
-The connection reuses the catalog secret and its checks (direct host, `sslmode=require`, redacted errors) through DuckDB's `postgres` extension, which the lake already loads. No new dependency is needed. With a local catalog, Gold is written to a local DuckDB file.
+The connection has the checks of the catalog connection (direct host, `sslmode=require`, redacted errors) and goes through DuckDB's `postgres` extension, which the lake already loads. No new dependency is needed. With a local catalog, Gold is written to a local DuckDB file.
 
 Tables and views are created by one idempotent file, `gold_schema.sql`, which every `gold` command runs in one transaction. It recreates the views, because Postgres cannot rename or remove a column of an existing one. A changed table column needs its own `ALTER TABLE`. The views use only syntax that Postgres and DuckDB share, so the offline tests run the same file.
 
-**Storage.** `daily_evse_uptime` gains about 10,200 rows a day: 3.3 MB with its index, or 1.2 GB a year (measured in dev on 2026-12-23). The Neon free plan allows 1 GB per project (checked 2026-12-23), shared with the catalog, so it holds fewer than 300 days, counting any loaded from the archive. The views keep no history of their own: before any day is deleted from `daily_evse_uptime`, the operator, region and city views must become stored tables. Silver can rebuild every deleted day.
+**Storage.** `daily_evse_uptime` gains about 10,200 rows a day: 3.3 MB with its index, or 1.2 GB a year (measured in dev on 2026-12-23). The Neon free plan allows 1 GB per project (checked 2026-12-23), so a project for Gold alone holds about 300 days, counting any loaded from the archive. The views keep no history of their own: before any day is deleted from `daily_evse_uptime`, the operator, region and city views must become stored tables. Silver can rebuild every deleted day.
 
 ### 7.2 Gold tables and views (`gold.*`)
 
 Every daily table and view carries `is_final`, taken from `cw.silver.silver_runs`. It is the same for all rows of a day.
 
 `uptime_share` measures what operators report, not what a driver finds: an old `AVAILABLE` status counts as up. Public texts call it **reported uptime** and show coverage and the stale share beside it.
+
+#### `gold.days` (table, replaced by `dt`)
+Grain: `dt`. One row for each day that Gold holds: `status`, `is_final`, `charge_points`, `archive_slot_count`, `silver_built_at_utc`, `silver_rules`. A day without a row was never written. A day with `status = 'skipped_empty'` has no raw files.
 
 #### `gold.dim_charge_points` (table, latest published snapshot)
 Grain: `(location_id, evse_uid)`.
@@ -352,7 +354,7 @@ Checks on the staged day, before the write. Any failure stops the build with a n
 
 Postgres role isolation (`agent_ro.sql`, idempotent, run once by the owner; the password is never in the file):
 - Role `agent_ro` has `CONNECT` on the database, `USAGE` on schema `gold`, and `SELECT` on all tables and views in `gold` (including `ALTER DEFAULT PRIVILEGES`).
-- Explicitly revokes access to `public`, which holds the DuckLake catalog, and every earlier right on `gold`.
+- Explicitly revokes access to `public`, which holds the DuckLake catalog when both share a database, and every earlier right on `gold`.
 - No `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `CREATE`, or `TEMP` privileges in this database.
 - The script stops if `agent_ro` belongs to another role or can still use `public`.
 
@@ -381,7 +383,7 @@ All tests run offline against local DuckLake (zero network, zero GCP, zero Neon)
 All tests run offline against a local DuckLake and a local DuckDB file for Gold:
 - Views: `daily_operator_uptime`, `daily_region_uptime` and `daily_city_uptime` weigh by time, give the same measures, and keep AC and DC apart.
 - Checks: each rule of 7.3 has a staged day that breaks it, and nothing is written.
-- Build: no Silver run raises `GoldPrerequisiteError`; a second run gives identical rows; a Silver rebuild of a neighbour reaches Gold; an older day does not replace a newer `dim_charge_points`; `is_final` follows Silver.
+- Build: no Silver run raises `GoldPrerequisiteError`; a second run gives identical rows; a day whose Silver run changed is written again; an older day does not replace a newer `dim_charge_points`; `is_final` follows Silver.
 - The trimmed real fixture runs from raw to the views.
 
 Live dev proof on Neon, because DuckDB has no roles: the views give the same figures as the offline run on the same day, and `agent_ro` can `SELECT` from `gold.*` and is denied writes and DuckLake metadata access.

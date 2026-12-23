@@ -3,7 +3,18 @@
 
 CREATE SCHEMA IF NOT EXISTS gold;
 
--- The latest published charge points, replaced on every build.
+-- The days that Gold holds, and the Silver run that each one came from.
+CREATE TABLE IF NOT EXISTS gold.days (
+    dt DATE PRIMARY KEY,
+    status TEXT NOT NULL,
+    is_final BOOLEAN NOT NULL,
+    charge_points INTEGER NOT NULL,
+    archive_slot_count INTEGER NOT NULL,
+    silver_built_at_utc TIMESTAMPTZ NOT NULL,
+    silver_rules INTEGER NOT NULL
+);
+
+-- The published charge points of the latest built day.
 CREATE TABLE IF NOT EXISTS gold.dim_charge_points (
     as_of_dt DATE NOT NULL,
     location_id TEXT NOT NULL,

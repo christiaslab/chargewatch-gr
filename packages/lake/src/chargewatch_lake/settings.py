@@ -5,6 +5,7 @@ from __future__ import annotations
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from chargewatch_lake.catalog import is_postgres_url, validate_postgres_catalog_url
 from chargewatch_raw.layout import DEFAULT_PREFIX
 
 
@@ -33,6 +34,7 @@ class LakeSettings(BaseSettings):
     lake_data_path: str = ""
     neon_catalog_url: SecretStr = Field(default=SecretStr(""))
     neon_secret_resource: str = ""
+    gold_secret_resource: str = ""
     local_catalog_path: str = ""
 
     def ensure_distinct_gcs_buckets(self) -> None:
@@ -64,6 +66,21 @@ class LakeSettings(BaseSettings):
             "No DuckLake catalog configured: set CHARGEWATCH_LOCAL_CATALOG_PATH, "
             "CHARGEWATCH_NEON_CATALOG_URL, or CHARGEWATCH_NEON_SECRET_RESOURCE"
         )
+
+    def resolve_gold_target(self, catalog_target: str) -> str:
+        """Return the Postgres URL of Gold, or ``catalog_target`` when the catalog is local.
+
+        A local run keeps Gold beside its catalog, so it cannot write to the shared Gold.
+        """
+        if not is_postgres_url(catalog_target):
+            return catalog_target
+        resource = self.gold_secret_resource.strip()
+        if not resource:
+            raise ValueError(
+                "No Gold database configured. Set CHARGEWATCH_GOLD_SECRET_RESOURCE to the "
+                "secret that holds its connection string"
+            )
+        return validate_postgres_catalog_url(fetch_secret_version(resource))
 
 
 def fetch_secret_version(secret_resource: str) -> str:

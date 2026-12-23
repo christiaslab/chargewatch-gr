@@ -11,6 +11,7 @@ import duckdb
 import pytest
 
 from chargewatch_lake.catalog import (
+    GOLD_ALIAS,
     CatalogConfigError,
     _register_gcs_filesystem,
     attach_gold,
@@ -34,7 +35,7 @@ def test_validate_postgres_catalog_url_accepts_direct_tls_neon_url():
     assert validate_postgres_catalog_url(url) == url
 
 
-def test_validate_postgres_catalog_url_rejects_pooler_and_redacts_secret():
+def test_validate_postgres_catalog_url_rejects_pooler():
     url = (
         f"{PG_SCHEME}neondb_owner:{FAKE_CREDS}"
         "@ep-example-123-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require"
@@ -42,7 +43,6 @@ def test_validate_postgres_catalog_url_rejects_pooler_and_redacts_secret():
     with pytest.raises(CatalogConfigError, match="-pooler") as exc_info:
         validate_postgres_catalog_url(url)
     assert FAKE_CREDS not in str(exc_info.value)
-    assert "***@" in str(exc_info.value)
 
 
 @pytest.mark.parametrize(
@@ -57,6 +57,21 @@ def test_validate_postgres_catalog_url_rejects_pooler_and_redacts_secret():
 def test_validate_postgres_catalog_url_requires_tls_and_redacts_secret(query):
     url = f"{PG_SCHEME}user:{FAKE_CREDS}@ep-example.eu-central-1.aws.neon.tech/neondb{query}"
     with pytest.raises(CatalogConfigError, match="sslmode=require") as exc_info:
+        validate_postgres_catalog_url(url)
+    assert FAKE_CREDS not in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"{PG_SCHEME}owner:se'{FAKE_CREDS}@ep-example.aws.neon.tech/neondb",
+        f"{PG_SCHEME}owner:se'{FAKE_CREDS}@ep-example-pooler.aws.neon.tech/neondb?sslmode=require",
+        f"{PG_SCHEME}/neondb?options={FAKE_CREDS}",
+        FAKE_CREDS,
+    ],
+)
+def test_a_malformed_url_is_never_quoted(url):
+    with pytest.raises(CatalogConfigError) as exc_info:
         validate_postgres_catalog_url(url)
     assert FAKE_CREDS not in str(exc_info.value)
 
@@ -121,7 +136,16 @@ def test_attach_gold_checks_the_url_and_never_leaks_the_password():
     assert FAKE_CREDS not in str(exc_info.value)
 
 
-@pytest.mark.parametrize("command", ["load", "validate", "silver", "gold"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["load", "--day", "2026-12-17"],
+        ["validate", "--day", "2026-12-17"],
+        ["silver", "--day", "2026-12-17"],
+        ["gold", "--day", "2026-12-17"],
+        ["daily", "--raw-dir", "."],
+    ],
+)
 def test_cli_never_prints_the_password_of_a_lost_connection(monkeypatch, command):
     url = f"{PG_SCHEME}owner:{FAKE_CREDS}@ep-example.aws.neon.tech/neondb?sslmode=require"
 
@@ -134,11 +158,48 @@ def test_cli_never_prints_the_password_of_a_lost_connection(monkeypatch, command
 
     monkeypatch.delenv("CHARGEWATCH_LOCAL_CATALOG_PATH", raising=False)
     monkeypatch.setenv("CHARGEWATCH_NEON_CATALOG_URL", url)
+    monkeypatch.setenv("CHARGEWATCH_GOLD_SECRET_RESOURCE", "projects/demo/gold")
+    monkeypatch.setattr("chargewatch_lake.settings.fetch_secret_version", lambda _name: url)
     monkeypatch.setattr("chargewatch_lake.cli.connect_ducklake", lambda *_args: LostCon())
     with pytest.raises(RuntimeError, match="Unable to connect to Postgres") as exc_info:
-        cli_main([command, "--day", "2026-12-17"])
+        cli_main(command)
     shown = "".join(traceback.format_exception(exc_info.value))
     assert FAKE_CREDS not in shown
+
+
+@pytest.mark.parametrize("command", ["gold", "daily"])
+def test_cli_never_prints_the_password_of_gold(monkeypatch, tmp_path, capsys, command):
+    url = f"{PG_SCHEME}owner:{{}}@ep-example.aws.neon.tech/neondb?sslmode=require"
+    in_gold = FAKE_CREDS[::-1]
+    local = connect_ducklake(str(tmp_path / "catalog.ducklake"), str(tmp_path / "lake"))
+    attached = []
+
+    def attach(con: duckdb.DuckDBPyConnection, target: str) -> None:
+        attached.append(target)
+        con.execute(f"ATTACH ':memory:' AS {GOLD_ALIAS}")
+
+    def lost(*_args: object):
+        raise duckdb.IOException(f"connection lost, server said {in_gold} and {FAKE_CREDS}")
+
+    monkeypatch.delenv("CHARGEWATCH_LOCAL_CATALOG_PATH", raising=False)
+    monkeypatch.setenv("CHARGEWATCH_NEON_CATALOG_URL", url.format(FAKE_CREDS))
+    monkeypatch.setenv("CHARGEWATCH_GOLD_SECRET_RESOURCE", "projects/demo/gold")
+    fetch = "chargewatch_lake.settings.fetch_secret_version"
+    monkeypatch.setattr(fetch, lambda _name: url.format(in_gold))
+    monkeypatch.setattr("chargewatch_lake.cli.connect_ducklake", lambda *_args: local)
+    monkeypatch.setattr("chargewatch_lake.cli.attach_gold", attach)
+    for module in ("cli", "daily"):
+        monkeypatch.setattr(f"chargewatch_lake.{module}.build_gold", lost)
+
+    if command == "daily":
+        assert cli_main([command, "--days", "1", "--raw-dir", str(tmp_path)]) == 1
+        shown = capsys.readouterr().err
+    else:
+        with pytest.raises(RuntimeError) as exc_info:
+            cli_main([command, "--day", "2026-12-17"])
+        shown = "".join(traceback.format_exception(exc_info.value))
+    assert attached == [url.format(in_gold)]
+    assert "connection lost, server said *** and ***" in shown
 
 
 def test_agent_ro_only_reads_gold_and_has_no_login():
@@ -211,6 +272,24 @@ def test_settings_resolve_catalog_target_priority_and_missing_error(monkeypatch)
     )
     assert from_secret.resolve_catalog_target().startswith(scheme)
     assert called["resource"] == "projects/demo/secrets/neon-url/versions/latest"
+
+
+def test_gold_needs_its_own_setting_unless_the_catalog_is_local(monkeypatch):
+    catalog = f"{PG_SCHEME}owner@ep-catalog.aws.neon.tech/neondb?sslmode=require"
+    gold = f"{PG_SCHEME}owner@ep-gold.aws.neon.tech/neondb?sslmode=require"
+    stored = {"projects/demo/gold": gold, "projects/demo/no-url": "ep-gold/neondb"}
+    fetch = "chargewatch_lake.settings.fetch_secret_version"
+    monkeypatch.setattr(fetch, stored.__getitem__)
+    monkeypatch.delenv("CHARGEWATCH_GOLD_SECRET_RESOURCE", raising=False)
+
+    with pytest.raises(ValueError, match="No Gold database configured"):
+        LakeSettings().resolve_gold_target(catalog)
+    own = LakeSettings(gold_secret_resource="projects/demo/gold")
+    assert own.resolve_gold_target(catalog) == gold
+    assert own.resolve_gold_target("/tmp/local.ducklake") == "/tmp/local.ducklake"
+    # Any other text would make a local file and write Gold there.
+    with pytest.raises(CatalogConfigError, match="expected a postgres://"):
+        LakeSettings(gold_secret_resource="projects/demo/no-url").resolve_gold_target(catalog)
 
 
 def test_settings_reject_same_gcs_bucket_for_raw_and_lake():

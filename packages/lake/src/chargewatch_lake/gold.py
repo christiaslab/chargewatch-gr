@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import contextlib
 import time
-from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 from importlib.resources import files
@@ -18,6 +16,7 @@ from chargewatch_lake.catalog import (
     GOLD_SCHEMA,
     SILVER_SCHEMA,
     sql_quote,
+    transaction,
 )
 from chargewatch_lake.intervals import DAY_SECONDS
 
@@ -50,7 +49,7 @@ _CHECKS = {
     """,
     "the number of charge points differs from the Silver run": """
         SELECT r.dt FROM _gold_runs r LEFT JOIN _gold_days d ON d.dt = r.dt
-        GROUP BY r.dt, r.published_charge_points HAVING COUNT(d.dt) <> r.published_charge_points
+        GROUP BY r.dt, r.charge_points HAVING COUNT(d.dt) <> r.charge_points
     """,
 }
 
@@ -87,19 +86,6 @@ class DayGoldResult:
         }
 
 
-@contextlib.contextmanager
-def _transaction(con: duckdb.DuckDBPyConnection) -> Iterator[None]:
-    con.execute("BEGIN TRANSACTION")
-    try:
-        yield
-        con.execute("COMMIT")
-    except Exception:
-        # After a failed COMMIT there is nothing to roll back, so ROLLBACK fails as well.
-        with contextlib.suppress(duckdb.Error):
-            con.execute("ROLLBACK")
-        raise
-
-
 def init_gold_schema(con: duckdb.DuckDBPyConnection) -> None:
     """Create the Gold tables that are missing, and recreate the views."""
     script = (files("chargewatch_lake") / "sql" / "gold_schema.sql").read_text(encoding="utf-8")
@@ -108,7 +94,7 @@ def init_gold_schema(con: duckdb.DuckDBPyConnection) -> None:
         [GOLD_ALIAS],
     ).fetchall()[0]
     if kind == "postgres":
-        with _transaction(con):
+        with transaction(con):
             for statement in con.extract_statements(script):  # Postgres takes one at a time
                 query = sql_quote(statement.query)
                 con.execute(f"CALL postgres_execute('{GOLD_ALIAS}', {query})")
@@ -117,27 +103,49 @@ def init_gold_schema(con: duckdb.DuckDBPyConnection) -> None:
         return
     con.execute(f"USE {GOLD_ALIAS}")
     try:
-        with _transaction(con):
+        with transaction(con):
             con.execute(script)
     finally:
         con.execute(f"USE {current}")
 
 
+def _runs_sql(alias: str) -> str:
+    """Every Silver run, in the columns of gold.days."""
+    return f"""
+        SELECT dt, status, COALESCE(is_final, FALSE) AS is_final,
+               published_charge_points AS charge_points, archive_slot_count,
+               built_at_utc AS silver_built_at_utc,
+               COALESCE(CAST(input_revision::JSON ->> 'rules' AS INTEGER), 0) AS silver_rules
+        FROM {alias}.{SILVER_SCHEMA}.silver_runs
+    """
+
+
+def stale_days(con: duckdb.DuckDBPyConnection, *, alias: str = CATALOG_ALIAS) -> list[date]:
+    """Return the days that Gold lacks, or holds from an earlier state of Silver."""
+    rows = con.execute(
+        f"""
+        SELECT dt FROM (
+            {_runs_sql(alias)}
+            EXCEPT
+            SELECT dt, status, is_final, charge_points, archive_slot_count,
+                   silver_built_at_utc, silver_rules
+            FROM {GOLD_ALIAS}.{GOLD_SCHEMA}.days
+        ) ORDER BY dt
+        """
+    ).fetchall()
+    return [row[0] for row in rows]
+
+
 def _stage(con: duckdb.DuckDBPyConnection, day: date, *, alias: str) -> None:
-    """Copy what Gold needs from Silver: the day, its neighbours, and the latest charge points."""
+    """Copy the day from Silver, and the charge points unless a later day is built."""
     silver = f"{alias}.{SILVER_SCHEMA}"
     buckets = ",\n".join(
         f"COALESCE(SUM(duration_sec) FILTER (WHERE uptime_bucket = '{bucket}'), 0) AS {bucket}_sec"
         for bucket in _BUCKETS
     )
     con.execute(
-        f"""
-        CREATE OR REPLACE TEMP TABLE _gold_runs AS
-        SELECT dt, status, published_charge_points, COALESCE(is_final, FALSE) AS is_final
-        FROM {silver}.silver_runs
-        WHERE dt BETWEEN ?::DATE - 1 AND ?::DATE + 1
-        """,
-        [day, day],
+        f"CREATE OR REPLACE TEMP TABLE _gold_runs AS {_runs_sql(alias)} WHERE dt = ?",
+        [day],
     )
     con.execute(
         f"""
@@ -157,10 +165,10 @@ def _stage(con: duckdb.DuckDBPyConnection, day: date, *, alias: str) -> None:
                     AS evse_absent_sec,
                 COUNT(*) FILTER (WHERE is_transition_in) AS transition_count
             FROM {silver}.evse_status_intervals
-            WHERE dt IN (SELECT dt FROM _gold_runs)
+            WHERE dt = ?
             GROUP BY dt, location_id, evse_uid
         ), points AS (
-            SELECT * FROM {silver}.dim_charge_points WHERE dt IN (SELECT dt FROM _gold_runs)
+            SELECT * FROM {silver}.dim_charge_points WHERE dt = ?
         )
         SELECT
             dt, location_id, evse_uid,
@@ -190,7 +198,8 @@ def _stage(con: duckdb.DuckDBPyConnection, day: date, *, alias: str) -> None:
         FROM points p
         FULL JOIN seconds s USING (dt, location_id, evse_uid)
         JOIN _gold_runs r USING (dt)
-        """
+        """,
+        [day, day],
     )
     con.execute(
         f"""
@@ -202,7 +211,9 @@ def _stage(con: duckdb.DuckDBPyConnection, day: date, *, alias: str) -> None:
             in_dynamic_on_dt, has_tariff_on_dt
         FROM {silver}.dim_charge_points
         WHERE dt = (SELECT MAX(dt) FROM {silver}.silver_runs WHERE status = 'built')
-        """
+          AND dt <= ?
+        """,
+        [day],
     )
 
 
@@ -216,15 +227,16 @@ def _check(con: duckdb.DuckDBPyConnection) -> None:
         raise GoldCheckError("; ".join(broken))
 
 
-def _write(con: duckdb.DuckDBPyConnection, days: list[date]) -> None:
-    """Replace the given days and all charge points in one transaction."""
-    day_list = ", ".join(f"DATE '{day.isoformat()}'" for day in days)
+def _write(con: duckdb.DuckDBPyConnection, day: date, *, replace_dim: bool) -> None:
+    """Replace the day, and all charge points if asked, in one transaction."""
     target = f"{GOLD_ALIAS}.{GOLD_SCHEMA}"
-    with _transaction(con):
-        con.execute(f"DELETE FROM {target}.daily_evse_uptime WHERE dt IN ({day_list})")
-        con.execute(f"INSERT INTO {target}.daily_evse_uptime BY NAME SELECT * FROM _gold_days")
-        con.execute(f"DELETE FROM {target}.dim_charge_points")
-        con.execute(f"INSERT INTO {target}.dim_charge_points BY NAME SELECT * FROM _gold_dim")
+    with transaction(con):
+        for table, staged in (("daily_evse_uptime", "_gold_days"), ("days", "_gold_runs")):
+            con.execute(f"DELETE FROM {target}.{table} WHERE dt = DATE '{day.isoformat()}'")
+            con.execute(f"INSERT INTO {target}.{table} BY NAME SELECT * FROM {staged}")
+        if replace_dim:
+            con.execute(f"DELETE FROM {target}.dim_charge_points")
+            con.execute(f"INSERT INTO {target}.dim_charge_points BY NAME SELECT * FROM _gold_dim")
 
 
 def build_gold(
@@ -232,11 +244,8 @@ def build_gold(
     day: date,
     *,
     alias: str = CATALOG_ALIAS,
-) -> list[DayGoldResult]:
-    """Write ``day`` and its built neighbours from Silver to Gold, or nothing at all.
-
-    The neighbours are included because building a Silver day can change them.
-    """
+) -> DayGoldResult:
+    """Write one built Silver day to Gold, or nothing at all."""
     started = time.monotonic()
     run = f"SELECT 1 FROM {alias}.{SILVER_SCHEMA}.silver_runs WHERE dt = ?"
     if not con.execute(run, [day]).fetchall():
@@ -254,12 +263,12 @@ def build_gold(
                    ROUND(SUM(d.known_live_sec) / SUM(d.total_window_sec), 4),
                    r.is_final
             FROM _gold_runs r LEFT JOIN _gold_days d ON d.dt = r.dt
-            GROUP BY r.dt, r.status, r.is_final ORDER BY r.dt
+            GROUP BY r.dt, r.status, r.is_final
             """
-        ).fetchall()
-        _write(con, [row[0] for row in summary])
+        ).fetchall()[0]
+        dim_rows = con.execute("SELECT COUNT(*) FROM _gold_dim").fetchall()[0][0]
+        _write(con, day, replace_dim=dim_rows > 0)
     finally:
         for table in ("_gold_runs", "_gold_days", "_gold_dim"):
             con.execute(f"DROP TABLE IF EXISTS {table}")
-    duration_ms = int((time.monotonic() - started) * 1000)
-    return [DayGoldResult(*row, duration_ms=duration_ms) for row in summary]
+    return DayGoldResult(*summary, duration_ms=int((time.monotonic() - started) * 1000))

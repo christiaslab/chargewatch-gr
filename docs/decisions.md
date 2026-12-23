@@ -41,6 +41,8 @@ lakehouse properties with far less machinery.
 DuckLake requires a catalog database. Neon is free, scales to zero, and the same
 instance also serves the gold schema.
 
+*Amended 2026-12-23 by #31:* Gold moves to a Neon project of its own.
+
 ### 5. Raw in GCS, never deleted
 Single source of truth. Every model is recomputable from raw. Volume is ~35 GB/year
 as served (`.json.zip`); a lifecycle rule moves objects to Coldline after 30 days.
@@ -318,3 +320,26 @@ operators are compared for AC and DC separately.
 
 *Reverses if:* models start to depend on each other in several layers, or the views become too
 slow or too large to compute on read. Then compare SQLMesh and dbt again.
+
+---
+
+*#31 added 2026-12-23. It amends #4.*
+
+### 31. One daily command that repairs, and Gold in its own database
+Ruled 2026-12-23. `chargewatch-lake daily` brings the last ten complete days up to date in
+Bronze, Silver and Gold. Every step compares what it holds with its input and does only what
+is missing. Gold records in `gold.days` which Silver run each day came from. Gold lives in a
+Neon project of its own. The design is `docs/specs/daily-run.md`.
+
+Reasons:
+- **A run that fails must not leave a mark.** With one command per named day, a missed run left
+  days missing or provisional for good, and nothing reported it. Now the next run repairs them.
+- **No orchestrator is needed.** The state is in the tables, so a repeat is safe and needs no
+  record of earlier runs. A tool such as Dagster or Airflow would be one more service to run.
+- **A full Gold must not stop the lake.** Gold grows by 1.2 GB a year, and the free plan stops
+  writes to a project at 1 GB. In its own project it cannot stop Bronze and Silver.
+- **`agent_ro` gets a stronger boundary.** Its database holds no DuckLake catalog.
+
+*Given up:* one connection string for everything. Gold needs a second secret.
+
+*Reverses if:* the steps need different machines or schedules, or a run no longer fits in one job.

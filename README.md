@@ -33,7 +33,7 @@ tables: [`docs/data-notes.md`](docs/data-notes.md).
 | DC share runs from **0% to 70%** of connectors by operator | Uptime comparisons must account for the AC/DC mix |
 
 These are data-quality findings. No uptime figures are published yet: the Gold layer below
-holds five days of data in dev and has no daily run.
+holds five days of data in dev, and its daily run is not scheduled yet.
 
 ## Architecture
 

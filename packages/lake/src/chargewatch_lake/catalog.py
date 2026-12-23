@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -60,6 +62,7 @@ __all__ = [
     "redact_catalog_uri",
     "scrub_secret_values",
     "sql_quote",
+    "transaction",
     "validate_postgres_catalog_url",
 ]
 
@@ -92,29 +95,27 @@ def is_postgres_url(catalog_target: str) -> bool:
 
 
 def validate_postgres_catalog_url(url: str) -> str:
-    """Validate that a Neon/Postgres catalog URL is direct (no -pooler) and TLS-enforced."""
+    """Validate that a Neon/Postgres catalog URL is direct (no -pooler) and TLS-enforced.
+
+    No error quotes the URL: a malformed one can hold its password where no pattern finds it.
+    """
     stripped = url.strip()
     if not is_postgres_url(stripped):
-        safe = redact_catalog_uri(stripped)
-        raise CatalogConfigError(f"expected postgres:// or postgresql:// catalog URL, got {safe!r}")
+        raise CatalogConfigError("expected a postgres:// or postgresql:// URL")
     _check_no_control_chars(stripped, "catalog URL")
     parts = urlsplit(stripped)
     hostname = (parts.hostname or "").lower()
     if not hostname:
-        raise CatalogConfigError(
-            f"Postgres catalog URL has no hostname: {redact_catalog_uri(stripped)!r}"
-        )
+        raise CatalogConfigError("Postgres catalog URL has no hostname")
     if "-pooler" in hostname:
         raise CatalogConfigError(
-            "DuckLake requires a direct Postgres connection without '-pooler' in the hostname: "
-            f"{redact_catalog_uri(stripped)!r}"
+            "DuckLake requires a direct Postgres connection without '-pooler' in the hostname"
         )
     params = parse_qs(parts.query, keep_blank_values=False)
     sslmodes = [v.strip().lower() for v in params.get("sslmode", [])]
     if not sslmodes or any(mode not in _ALLOWED_SSLMODES for mode in sslmodes):
         raise CatalogConfigError(
-            "Postgres catalog URL must set sslmode=require (or verify-ca / verify-full): "
-            f"{redact_catalog_uri(stripped)!r}"
+            "Postgres catalog URL must set sslmode=require (or verify-ca / verify-full)"
         )
     return stripped
 
@@ -127,6 +128,20 @@ def _check_no_control_chars(value: str, label: str) -> None:
 def sql_quote(value: str) -> str:
     """Return value as a quoted SQL string."""
     return "'" + value.replace("'", "''") + "'"
+
+
+@contextlib.contextmanager
+def transaction(con: duckdb.DuckDBPyConnection) -> Iterator[None]:
+    """Run the block as one transaction: all of it, or nothing."""
+    con.execute("BEGIN TRANSACTION")
+    try:
+        yield
+        con.execute("COMMIT")
+    except Exception:
+        # After a failed COMMIT there is nothing to roll back, so ROLLBACK fails as well.
+        with contextlib.suppress(duckdb.Error):
+            con.execute("ROLLBACK")
+        raise
 
 
 def _load_extension(con: duckdb.DuckDBPyConnection, name: str) -> None:
@@ -196,13 +211,12 @@ def connect_ducklake(
     return con
 
 
-def attach_gold(con: duckdb.DuckDBPyConnection, catalog_target: str) -> None:
+def attach_gold(con: duckdb.DuckDBPyConnection, gold_target: str) -> None:
     """Attach the database that holds Gold.
 
-    That is the Postgres database of the catalog, or for a local catalog the file
-    ``gold.duckdb`` beside it.
+    That is a Postgres database, or for a local catalog the file ``gold.duckdb`` beside it.
     """
-    target = catalog_target.strip()
+    target = gold_target.strip()
     if is_postgres_url(target):
         target = validate_postgres_catalog_url(target)
         _load_extension(con, "postgres")

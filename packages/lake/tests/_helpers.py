@@ -137,7 +137,7 @@ def write_silver_day(
         SELECT ? AS dt, ? AS status, 144 AS archive_slot_count, ? AS published_charge_points,
                ? AS active_charge_points, 0 AS interval_rows, 0 AS transition_count,
                0 AS archive_gap_intervals, 0 AS evse_absent_intervals, 0 AS bronze_matched_rows,
-               now() AS built_at_utc, 'test' AS input_revision, ? AS is_final
+               now() AS built_at_utc, '{"rules": 1}' AS input_revision, ? AS is_final
         """,
         [day, status, len(points), len(points), final],
     )

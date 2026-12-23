@@ -5,6 +5,7 @@ tagged releases yet.
 
 ## 2026-12-23
 
+- **Daily run (verified in dev, on five real days):** Added `chargewatch-lake daily`, which brings the last ten complete days up to date in Bronze, Silver and Gold, repairs days that an earlier run missed or failed, and reports every day that is missing, provisional or built by older rules. Gold records its days in `gold.days` and lives in a database of its own (decision #31). In dev a day deleted from Gold came back identical, and a repeated run changed nothing. It is not scheduled yet.
 - **Gold tables and views (verified in dev, on five real days):** Added `chargewatch-lake gold`, which checks a built Silver day and writes it to Postgres with its neighbours in one transaction: `gold.daily_evse_uptime`, `gold.dim_charge_points`, and views by operator, region and city with AC and DC apart. Added the read-only role `agent_ro`, without a login. On `2026-12-14` to `2026-12-18` all `50,919` rows agree with Silver, a second run changes nothing, a day takes about `3.3` MB, and `agent_ro` reads Gold but cannot write or read the DuckLake catalog.
 
 ## 2026-12-22

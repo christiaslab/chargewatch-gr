@@ -19,6 +19,7 @@ from chargewatch_lake.catalog import (
     CATALOG_ALIAS,
     QUARANTINE_SCHEMA,
     SILVER_SCHEMA,
+    transaction,
 )
 from chargewatch_lake.geo import assign_elstat_region, normalize_city_latin
 from chargewatch_lake.intervals import (
@@ -32,6 +33,10 @@ from chargewatch_lake.intervals import (
 from chargewatch_lake.power import classify_power
 
 SilverStatus = Literal["built", "skipped_empty"]
+
+# Raise this when a change to regions, power, intervals or the publish filter alters a
+# figure. It is part of `input_revision`, so days built by older rules are built again.
+SILVER_RULES = 1
 
 STALE_THRESHOLD_SEC = 86400  # 24 hours, matching dashboard/measures.py
 
@@ -148,7 +153,9 @@ def _parse_renewable_energy_mix(energy_mix_json: str | None) -> bool | None:
     return None
 
 
-def _current_revision(con: duckdb.DuckDBPyConnection, day: date, *, alias: str) -> str | None:
+def current_revision(
+    con: duckdb.DuckDBPyConnection, day: date, *, alias: str = CATALOG_ALIAS
+) -> str | None:
     """Return the Bronze revision of ``day`` when its validation still covers it."""
     row = _fetch_one(
         con,
@@ -162,11 +169,32 @@ def _current_revision(con: duckdb.DuckDBPyConnection, day: date, *, alias: str) 
 def _input_revision(
     con: duckdb.DuckDBPyConnection, day: date, *, alias: str
 ) -> tuple[str, set[date]]:
-    """Describe every input of a Silver day, and name the days with a current validation."""
+    """Describe what a Silver day is built from, and name the days with a current validation."""
     days = [day + timedelta(days=offset) for offset in (-1, 0, 1)]
-    revisions = {d: _current_revision(con, d, alias=alias) for d in days}
-    text = json.dumps({d.isoformat(): revision for d, revision in revisions.items()})
+    revisions = {d: current_revision(con, d, alias=alias) for d in days}
+    bronze = {d.isoformat(): revision for d, revision in revisions.items()}
+    text = json.dumps({"rules": SILVER_RULES, **bronze})
     return text, {d for d, revision in revisions.items() if revision is not None}
+
+
+def _loaded_at(con: duckdb.DuckDBPyConnection, day: date, *, alias: str) -> datetime | None:
+    """Return when the dynamic files of ``day`` were loaded, taking the oldest."""
+    row = _fetch_one(
+        con,
+        f"SELECT MIN(ingested_at_utc) FROM {alias}.{BRONZE_SCHEMA}.ingest_manifest "
+        "WHERE dt = ? AND feed = 'dynamic'",
+        [day],
+    )
+    return row[0] if row is not None else None
+
+
+def loaded_too_early(
+    con: duckdb.DuckDBPyConnection, day: date, *, alias: str = CATALOG_ALIAS
+) -> bool:
+    """True when ``day`` was loaded before its last slots were safe, and they are now."""
+    loaded_at = _loaded_at(con, day, alias=alias)
+    settled = day_bounds(day)[1] + _SETTLE_TIME
+    return loaded_at is not None and loaded_at < settled <= datetime.now(UTC)
 
 
 def _is_final(
@@ -181,27 +209,28 @@ def _is_final(
     for needed in (day - timedelta(days=1), day, day + timedelta(days=1)):
         if needed not in validated:
             return False
-        row = _fetch_one(
-            con,
-            f"SELECT MIN(ingested_at_utc) FROM {alias}.{BRONZE_SCHEMA}.ingest_manifest "
-            "WHERE dt = ? AND feed = 'dynamic'",
-            [needed],
-        )
-        loaded_at = row[0] if row is not None else None
+        loaded_at = _loaded_at(con, needed, alias=alias)
         if loaded_at is None or loaded_at < min(day_bounds(needed)[1], day_end) + _SETTLE_TIME:
             return False
     return True
 
 
-def _refuse(
-    con: duckdb.DuckDBPyConnection, day: date, reason: str, *, alias: str
-) -> SilverPrerequisiteError:
-    """Withdraw the final mark of any earlier build of ``day`` and return the error to raise."""
+def withdraw_final(
+    con: duckdb.DuckDBPyConnection, day: date, *, alias: str = CATALOG_ALIAS
+) -> None:
+    """Take the final mark from an earlier build of ``day``, whose Bronze is no longer valid."""
     con.execute(
         f"UPDATE {alias}.{SILVER_SCHEMA}.silver_runs SET is_final = FALSE "
         "WHERE dt = ? AND is_final",
         [day],
     )
+
+
+def _refuse(
+    con: duckdb.DuckDBPyConnection, day: date, reason: str, *, alias: str
+) -> SilverPrerequisiteError:
+    """Withdraw the final mark of ``day`` and return the error to raise."""
+    withdraw_final(con, day, alias=alias)
     return SilverPrerequisiteError(reason)
 
 
@@ -449,8 +478,7 @@ def _write_silver_transaction(
     con.register("_sil_dim_stage", dim_arrow)
     con.register("_sil_runs_stage", run_arrow)
     try:
-        con.execute("BEGIN TRANSACTION")
-        try:
+        with transaction(con):
             con.execute(f"DELETE FROM {intervals_ref} WHERE dt = ?", [day])
             if intervals_arrow.num_rows > 0:
                 con.execute(f"INSERT INTO {intervals_ref} SELECT * FROM _sil_intervals_stage")
@@ -461,11 +489,6 @@ def _write_silver_transaction(
 
             con.execute(f"DELETE FROM {runs_ref} WHERE dt = ?", [day])
             con.execute(f"INSERT INTO {runs_ref} BY NAME SELECT * FROM _sil_runs_stage")
-
-            con.execute("COMMIT")
-        except Exception:
-            con.execute("ROLLBACK")
-            raise
     finally:
         con.unregister("_sil_intervals_stage")
         con.unregister("_sil_dim_stage")
@@ -600,26 +623,28 @@ def build_silver_day(
     return result
 
 
+def is_stale(con: duckdb.DuckDBPyConnection, day: date, *, alias: str = CATALOG_ALIAS) -> bool:
+    """True when ``day`` has no Silver rows, or rows built from other inputs."""
+    run = _fetch_one(
+        con,
+        f"SELECT input_revision FROM {alias}.{SILVER_SCHEMA}.silver_runs WHERE dt = ?",
+        [day],
+    )
+    return run is None or run[0] != _input_revision(con, day, alias=alias)[0]
+
+
 def stale_neighbours(
     con: duckdb.DuckDBPyConnection,
     day: date,
     *,
     alias: str = CATALOG_ALIAS,
 ) -> list[date]:
-    """Return the neighbours of ``day`` whose Silver rows were built from other inputs.
-
-    A neighbour without a current validation is left out, because it cannot be built.
-    """
-    stale: list[date] = []
-    for neighbour in (day - timedelta(days=1), day + timedelta(days=1)):
-        run = _fetch_one(
-            con,
-            f"SELECT input_revision FROM {alias}.{SILVER_SCHEMA}.silver_runs WHERE dt = ?",
-            [neighbour],
-        )
-        if run is None:
-            continue
-        expected, validated = _input_revision(con, neighbour, alias=alias)
-        if neighbour in validated and run[0] != expected:
-            stale.append(neighbour)
-    return stale
+    """Return the neighbours of ``day`` that must be built again, and can be."""
+    has_run = f"SELECT 1 FROM {alias}.{SILVER_SCHEMA}.silver_runs WHERE dt = ?"
+    return [
+        neighbour
+        for neighbour in (day - timedelta(days=1), day + timedelta(days=1))
+        if _fetch_one(con, has_run, [neighbour])
+        and is_stale(con, neighbour, alias=alias)
+        and current_revision(con, neighbour, alias=alias) is not None
+    ]
