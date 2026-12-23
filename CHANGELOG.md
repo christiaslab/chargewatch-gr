@@ -5,7 +5,7 @@ tagged releases yet.
 
 ## 2026-12-22
 
-- **Silver corrections (proven on five real days, dev rebuild pending):** Added `docs/specs/silver-corrections.md`. Validation checks every raw file and holds only for the Bronze data it saw; a broken snapshot costs its own slot. Intervals follow one continuity rule across midnight, do not depend on build order, split gaps by cause, and cover charge points that are absent all day. The operator comes from the static file. Corrected region borders against 290 places and the postal codes of 4,284 locations, and three-phase power against the OCPI definition. On `2026-12-14` to `2026-12-18` interval figures did not change, `109` charge points changed region and `209` changed power band.
+- **Silver corrections (verified in dev on 2026-12-23, on five real days):** Added `docs/specs/silver-corrections.md`. Validation checks every raw file and holds only for the Bronze data it saw; a broken snapshot costs its own slot. Intervals follow one continuity rule across midnight, do not depend on build order, split gaps by cause, and cover charge points that are absent all day. The operator comes from the static file. Corrected region borders against 290 places and the postal codes of 4,284 locations, and three-phase power against the OCPI definition. On `2026-12-14` to `2026-12-18` interval figures did not change, `109` charge points changed region and `209` changed power band.
 
 ## 2026-12-18
 

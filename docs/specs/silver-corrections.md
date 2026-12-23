@@ -1,6 +1,6 @@
 # Silver corrections spec
 
-*Status: approved by owner (2026-12-22). Implemented, and proven on five real days in a local catalog (section 7). The dev catalog is not rebuilt yet. Amends `docs/specs/m3-contracts.md` sections 6.2 and 7, and `docs/specs/transitions-gold.md` sections 4, 6 and 7. Where they differ, this spec wins. Gold (Increment B) does not start until sections 3 to 5 are merged and proven in dev.*
+*Status: approved by owner (2026-12-22). Implemented, and proven on five real days, first in a local catalog and then in dev (section 7). Amends `docs/specs/m3-contracts.md` sections 6.2 and 7, and `docs/specs/transitions-gold.md` sections 4, 6 and 7. Where they differ, this spec wins. Gold (Increment B) does not start until sections 3 to 5 are merged and proven in dev.*
 
 ## 1. Goal
 
@@ -123,7 +123,12 @@ Every charge point must sum to 86,400 seconds. Building the five days in reverse
 - Three-phase connectors without a stated power carry 220, 230, 240 or 400 V, all inside the two ranges of section 5.
 - Postal codes give an independent check of the regions: 4,261 of 4,284 locations agree. In 21 of the other 23 the feed contradicts itself, for example a Chios location with a postal code from Achaea. The last two, both in Ampeliona, could not be confirmed.
 
-Still open: load, validate and build the dev days again, which also adds the new columns to the dev catalog.
+**Dev rebuild, 2026-12-23.** The new columns were added to the existing Neon catalog, and the five days were loaded, validated and built again.
+
+- 720 dynamic snapshots, none failed, no contract violations.
+- Every charge point sums to 86,400 seconds. 2026-12-15, 2026-12-16 and 2026-12-17 are final. The first and the last day are provisional, because their outer neighbours are not loaded.
+- Uptime is 89.76% to 89.86% a day, with 96.54% to 96.83% coverage. 2026-12-17 keeps its earlier 89.81% and 96.54%.
+- 2026-12-17 has 11,591 transitions, 9 more than when it was built alone on 2026-12-18. The build now knows the day before.
 
 ## 8. Out of scope
 
