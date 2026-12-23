@@ -75,7 +75,7 @@ flowchart TB
 | Dashboard | Reads the live feed directly, independent of the archive | **Live** |
 | Bronze | Loads one day of raw files into typed Parquet in DuckLake | Verified in dev |
 | Contracts | Validates the day and quarantines records that do not match | Verified in dev |
-| Silver | Turns snapshots into status intervals, with city, region and AC/DC class per charge point | Verified in dev, on one day of data |
+| Silver | Turns snapshots into status intervals, with city, region and AC/DC class per charge point | Verified in dev, on five days of data |
 | Gold | Uptime by operator, region and city, in Postgres | Planned |
 | Questions | Ask in plain language and get an answer from defined metrics, through a read-only query agent and an MCP server | Planned, after Gold |
 
