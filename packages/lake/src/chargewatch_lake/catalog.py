@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import duckdb
@@ -11,6 +12,8 @@ CATALOG_ALIAS = "cw"
 BRONZE_SCHEMA = "bronze"
 QUARANTINE_SCHEMA = "quarantine"
 SILVER_SCHEMA = "silver"
+GOLD_ALIAS = "gold_db"
+GOLD_SCHEMA = "gold"
 DYNAMIC_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.dynamic_evse_snapshots"
 STATIC_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.static_evse_snapshots"
 STATIC_LOCATIONS_TABLE = f"{CATALOG_ALIAS}.{BRONZE_SCHEMA}.static_locations"
@@ -35,6 +38,8 @@ __all__ = [
     "CATALOG_ALIAS",
     "CatalogConfigError",
     "DYNAMIC_TABLE",
+    "GOLD_ALIAS",
+    "GOLD_SCHEMA",
     "MANIFEST_TABLE",
     "QUARANTINE_RUNS_TABLE",
     "QUARANTINE_SCHEMA",
@@ -46,12 +51,15 @@ __all__ = [
     "SILVER_SCHEMA",
     "STATIC_LOCATIONS_TABLE",
     "STATIC_TABLE",
+    "attach_gold",
     "connect_ducklake",
     "init_bronze_schema",
     "init_lake_schemas",
     "init_quarantine_schema",
     "init_silver_schema",
     "redact_catalog_uri",
+    "scrub_secret_values",
+    "sql_quote",
     "validate_postgres_catalog_url",
 ]
 
@@ -66,7 +74,8 @@ def redact_catalog_uri(uri: str) -> str:
     return _URI_USERINFO_RE.sub(r"\1***@", cleaned)
 
 
-def _scrub_secret_values(text: str, raw_target: str) -> str:
+def scrub_secret_values(text: str, raw_target: str) -> str:
+    """Mask the credentials of ``raw_target``, and of any other connection string, in text."""
     redacted = redact_catalog_uri(text)
     if is_postgres_url(raw_target):
         parts = urlsplit(raw_target.strip())
@@ -115,7 +124,8 @@ def _check_no_control_chars(value: str, label: str) -> None:
         raise CatalogConfigError(f"{label} contains control characters")
 
 
-def _sql_quote(value: str) -> str:
+def sql_quote(value: str) -> str:
+    """Return value as a quoted SQL string."""
     return "'" + value.replace("'", "''") + "'"
 
 
@@ -169,8 +179,8 @@ def connect_ducklake(
             _register_gcs_filesystem(con)
 
         attach_sql = (
-            f"ATTACH {_sql_quote(attach_uri)} AS {alias} "
-            f"(DATA_PATH {_sql_quote(cleaned_data_path)}, DATA_INLINING_ROW_LIMIT 0)"
+            f"ATTACH {sql_quote(attach_uri)} AS {alias} "
+            f"(DATA_PATH {sql_quote(cleaned_data_path)}, DATA_INLINING_ROW_LIMIT 0)"
         )
         con.execute(attach_sql)
     except Exception as exc:
@@ -178,12 +188,35 @@ def connect_ducklake(
         if isinstance(exc, CatalogConfigError):
             raise
         safe_target = redact_catalog_uri(cleaned_target)
-        safe_detail = _scrub_secret_values(str(exc), cleaned_target)
+        safe_detail = scrub_secret_values(str(exc), cleaned_target)
         raise RuntimeError(
             f"Failed to attach DuckLake catalog {safe_target!r} at {cleaned_data_path!r} "
             f"({type(exc).__name__}): {safe_detail}"
         ) from None
     return con
+
+
+def attach_gold(con: duckdb.DuckDBPyConnection, catalog_target: str) -> None:
+    """Attach the database that holds Gold.
+
+    That is the Postgres database of the catalog, or for a local catalog the file
+    ``gold.duckdb`` beside it.
+    """
+    target = catalog_target.strip()
+    if is_postgres_url(target):
+        target = validate_postgres_catalog_url(target)
+        _load_extension(con, "postgres")
+        attach_sql = f"ATTACH {sql_quote(target)} AS {GOLD_ALIAS} (TYPE postgres)"
+    else:
+        local_file = str(Path(target).with_name("gold.duckdb"))
+        attach_sql = f"ATTACH {sql_quote(local_file)} AS {GOLD_ALIAS}"
+    try:
+        con.execute(attach_sql)
+    except Exception as exc:
+        raise RuntimeError(
+            f"Failed to attach the Gold database ({type(exc).__name__}): "
+            f"{scrub_secret_values(str(exc), target)}"
+        ) from None
 
 
 def _add_columns(con: duckdb.DuckDBPyConnection, table_ref: str, *columns: str) -> None:

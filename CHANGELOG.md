@@ -3,6 +3,10 @@
 Notable milestones in ChargeWatch GR, grouped by the UTC date they reached `main`. There are no
 tagged releases yet.
 
+## 2026-12-23
+
+- **Gold tables and views (verified in dev, on five real days):** Added `chargewatch-lake gold`, which checks a built Silver day and writes it to Postgres with its neighbours in one transaction: `gold.daily_evse_uptime`, `gold.dim_charge_points`, and views by operator, region and city with AC and DC apart. Added the read-only role `agent_ro`, without a login. On `2026-12-14` to `2026-12-18` all `50,919` rows agree with Silver, a second run changes nothing, a day takes about `3.3` MB, and `agent_ro` reads Gold but cannot write or read the DuckLake catalog.
+
 ## 2026-12-22
 
 - **Silver corrections (verified in dev on 2026-12-23, on five real days):** Added `docs/specs/silver-corrections.md`. Validation checks every raw file and holds only for the Bronze data it saw; a broken snapshot costs its own slot. Intervals follow one continuity rule across midnight, do not depend on build order, split gaps by cause, and cover charge points that are absent all day. The operator comes from the static file. Corrected region borders against 290 places and the postal codes of 4,284 locations, and three-phase power against the OCPI definition. On `2026-12-14` to `2026-12-18` interval figures did not change, `109` charge points changed region and `209` changed power band.

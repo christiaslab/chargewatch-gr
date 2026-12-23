@@ -1,15 +1,15 @@
 # Transitions (SCD-2) and Gold marts spec
 
-*Status: approved by owner (2026-12-18). Increment A (Silver) is implemented and verified in dev on 2026-12-14 to 2026-12-18; Increment B (Gold) is not started. Amended by `docs/specs/silver-corrections.md` (2026-12-22) and, for Gold, by decision #30 (2026-12-23). Implements the Silver SCD-2 transitions and Gold marts milestone in two increments (Increment A: Silver Polars SCD-2 in DuckLake; Increment B: Gold tables and views in Neon Postgres behind `agent_ro`). Read `AGENTS.md`, `GLOSSARY.md`, `docs/decisions.md`, and `docs/specs/m3-contracts.md` first: their hard rules and domain terms bind every section below.*
+*Status: approved by owner (2026-12-18). Both increments, A (Silver) and B (Gold), are implemented and verified in dev on 2026-12-14 to 2026-12-18. Amended by `docs/specs/silver-corrections.md` (2026-12-22) and, for Gold, by decision #30 (2026-12-23). Implements the Silver SCD-2 transitions and Gold marts milestone in two increments (Increment A: Silver Polars SCD-2 in DuckLake; Increment B: Gold tables and views in Neon Postgres behind `agent_ro`). Read `AGENTS.md`, `GLOSSARY.md`, `docs/decisions.md`, and `docs/specs/m3-contracts.md` first: their hard rules and domain terms bind every section below.*
 
 ## 1. Goal
 
-Turn validated daily Bronze snapshots (`cw.bronze.*`) into compact, queryable Silver SCD-2 state-transition intervals (`cw.silver.*` in DuckLake) and publish AC/DC-normalised uptime and coverage marts into plain Neon Postgres (`gold.*`) served exclusively through the read-only `agent_ro` role.
+Turn validated daily Bronze snapshots (`cw.bronze.*`) into compact, queryable Silver SCD-2 state-transition intervals (`cw.silver.*` in DuckLake) and publish uptime and coverage marts, with AC and DC apart, into plain Neon Postgres (`gold.*`) served exclusively through the read-only `agent_ro` role.
 
 This milestone delivers the core analytical engine of ChargeWatch GR:
 - **Storage compaction (decision #6, #29):** Replace ~1.48M daily dynamic snapshot rows with ~20k to 40k day-clipped SCD-2 interval rows (~40-70x smaller) while preserving exact timestamps and transition history.
-- **Honest gap accounting:** Distinguish operator-reported OCPI `UNKNOWN` status from observation gaps (`archive_gap`, `evse_absent`), exclude both from the uptime denominator, and publish `coverage_pct` alongside every uptime figure.
-- **Data-rule parity:** Enforce publish filtering, `(location_id, evse_uid)` grain, same-day M3 quarantine alignment, dynamic-only status, Greek-to-Latin city normalisation, ELSTAT NUTS-2 region assignment, and AC/DC normalisation across every mart.
+- **Honest gap accounting:** Distinguish operator-reported OCPI `UNKNOWN` status from observation gaps (`archive_gap`, `evse_absent`), exclude both from the uptime denominator, and publish `coverage_share` alongside every uptime figure.
+- **Data-rule parity:** Enforce publish filtering, `(location_id, evse_uid)` grain, same-day M3 quarantine alignment, dynamic-only status, Greek-to-Latin city normalisation, ELSTAT NUTS-2 region assignment, and AC and DC apart in every view.
 - **Hard read-only boundary (decision #7):** Materialise Gold into plain Neon Postgres `gold.*` so the downstream semantic layer (M4), NL-to-SQL agent (M5), and MCP server (M6) never touch DuckLake, GCS, or write privileges.
 
 ## 2. Architecture boundary
@@ -23,7 +23,7 @@ flowchart LR
     silver_job["Increment A: Polars diff<br/>chargewatch-lake silver"]
     silver[("Silver DuckLake<br/>cw.silver.evse_status_intervals<br/>cw.silver.dim_charge_points<br/>cw.silver.silver_runs")]
     gold_job["Increment B: daily build + checks<br/>chargewatch-lake gold"]
-    gold[("Neon Postgres gold.*<br/>tables: dim_charge_points, daily_evse_uptime<br/>views: operator, region, city, normalised")]
+    gold[("Neon Postgres gold.*<br/>tables: dim_charge_points, daily_evse_uptime<br/>views: operator, region, city")]
     agent["M4/M5/M6 consumers<br/>agent_ro (SELECT only)"]
 
     raw -->|read-only| bronze
@@ -62,7 +62,7 @@ The spec defines both layers end-to-end so the Silver-to-Gold contract is locked
 
 **In:**
 - Implement `packages/lake/src/chargewatch_lake/gold.py` and `chargewatch-lake gold --day`: read `cw.silver.*` for one day, check it, and replace that day in Neon Postgres.
-- Add `packages/lake/src/chargewatch_lake/sql/gold_schema.sql`: the tables `gold.dim_charge_points` and `gold.daily_evse_uptime`, and the views `gold.daily_operator_uptime`, `gold.daily_region_uptime`, `gold.daily_city_uptime` and `gold.v_operator_uptime_normalized`.
+- Add `packages/lake/src/chargewatch_lake/sql/gold_schema.sql`: the tables `gold.dim_charge_points` and `gold.daily_evse_uptime`, and the views `gold.daily_operator_uptime`, `gold.daily_region_uptime` and `gold.daily_city_uptime`.
 - Add `packages/lake/src/chargewatch_lake/sql/agent_ro.sql`: the locked-down `agent_ro` role (read-only `SELECT` on `gold.*`, denied writes and denied access to DuckLake catalog tables).
 - Offline tests of the build, the checks and the views, and an `agent_ro` privilege proof.
 - Live dev proof on Neon: build the loaded days, measure storage per day, run the `agent_ro` queries.
@@ -75,7 +75,7 @@ The spec defines both layers end-to-end so the Silver-to-Gold contract is locked
 
 1. **Day-clipped SCD-2 intervals partitioned by `dt`:** Every Silver table is partitioned by UTC `dt` and replaced atomically (`DELETE WHERE dt = ?` then `INSERT`). Historical partitions are never mutated, avoiding experimental DuckLake deletion vectors (decision #3) and guaranteeing clean idempotent backfills. Midnight continuity is tracked via `carried_in_from_prev_day` so multi-day spell stitching and transition counts remain exact.
 2. **Observation gap threshold `> 20 min` (`> 2 * 10-min` cadence):** Consecutive observations up to `1,200s` apart maintain continuity. Any gap strictly greater than `1,200s` (`>= 30 min`, i.e., 2+ missed 10-min slots) closes the prior observed state after one normal cadence (`+600s`) and emits an explicit `UNOBSERVED` interval (`interval_kind = 'archive_gap'` or `'evse_absent'`). Operator-reported OCPI `UNKNOWN` stays strictly separate (`interval_kind = 'observed'`, `uptime_bucket = 'ocpi_unknown'`).
-3. **Uptime and coverage formula:** `uptime_pct = up_sec / (up_sec + down_sec)` (excluding `ocpi_unknown`, `not_live`, `invalid`, and `unobserved` from the denominator). Every uptime metric is paired with `coverage_pct = (up_sec + down_sec) / total_window_sec` plus separate `ocpi_unknown_pct` and `unobserved_pct`.
+3. **Uptime and coverage formula:** `uptime_share = up_sec / (up_sec + down_sec)` (excluding `ocpi_unknown`, `not_live`, `invalid`, and `unobserved` from the denominator). Every uptime metric is paired with `coverage_share = (up_sec + down_sec) / total_window_sec` plus separate `ocpi_unknown_share` and `unobserved_share`.
 4. **Same-day static join (`dt` only):** Silver joins `bronze.static_locations` and `bronze.static_evse_snapshots` for the same UTC date `dt`, keeping 1:1 parity with M3 quarantine and zero look-ahead dependency on `dt + 1`. Newly commissioned charge points appearing mid-day after the `03:00 UTC` static capture stay quarantined as `dynamic_only` on `dt` and enter Silver on `dt + 1`.
 
 ## 5. Hard rules and invariants
@@ -188,7 +188,7 @@ For each active charge point with sorted observations `(t_0, s_0), ..., (t_{n-1}
 
 ### 6.5 OCPI status to `uptime_bucket` mapping
 
-| `interval_kind` | `status` | `uptime_bucket` | In `uptime_pct` numerator | In `uptime_pct` denominator | In `coverage_pct` numerator |
+| `interval_kind` | `status` | `uptime_bucket` | In `uptime_share` numerator | In `uptime_share` denominator | In `coverage_share` numerator |
 |---|---|---|---|---|---|
 | `observed` | `AVAILABLE`, `CHARGING`, `RESERVED` | `up` | yes | yes | yes |
 | `observed` | `OUTOFORDER`, `INOPERATIVE`, `BLOCKED` | `down` | no | yes | yes |
@@ -292,15 +292,15 @@ Full interval history stays in DuckLake (`cw.silver.evse_status_intervals` on GC
 
 The connection reuses the catalog secret and its checks (direct host, `sslmode=require`, redacted errors) through DuckDB's `postgres` extension, which the lake already loads. No new dependency is needed. With a local catalog, Gold is written to a local DuckDB file.
 
-Tables and views are created by one idempotent file, `gold_schema.sql`. The views use only syntax that Postgres and DuckDB share, so the offline tests run the same file.
+Tables and views are created by one idempotent file, `gold_schema.sql`, which every `gold` command runs in one transaction. It recreates the views, because Postgres cannot rename or remove a column of an existing one. A changed table column needs its own `ALTER TABLE`. The views use only syntax that Postgres and DuckDB share, so the offline tests run the same file.
 
-**Storage.** `daily_evse_uptime` gains about 10,200 rows a day, an estimated 1 GB a year with its index. The Neon free plan allows 1 GB per project (checked 2026-12-23), shared with the catalog. The dev proof measures the real size per day. The views keep no history of their own: before any day is deleted from `daily_evse_uptime`, the operator, region and city views must become stored tables. Silver can rebuild every deleted day.
+**Storage.** `daily_evse_uptime` gains about 10,200 rows a day: 3.3 MB with its index, or 1.2 GB a year (measured in dev on 2026-12-23). The Neon free plan allows 1 GB per project (checked 2026-12-23), shared with the catalog, so it holds fewer than 300 days, counting any loaded from the archive. The views keep no history of their own: before any day is deleted from `daily_evse_uptime`, the operator, region and city views must become stored tables. Silver can rebuild every deleted day.
 
 ### 7.2 Gold tables and views (`gold.*`)
 
 Every daily table and view carries `is_final`, taken from `cw.silver.silver_runs`. It is the same for all rows of a day.
 
-`uptime_pct` measures what operators report, not what a driver finds: an old `AVAILABLE` status counts as up. Public texts call it **reported uptime** and show coverage and the stale share beside it.
+`uptime_share` measures what operators report, not what a driver finds: an old `AVAILABLE` status counts as up. Public texts call it **reported uptime** and show coverage and the stale share beside it.
 
 #### `gold.dim_charge_points` (table, latest published snapshot)
 Grain: `(location_id, evse_uid)`.
@@ -312,11 +312,11 @@ Columns:
 - Keys and dimensions: `dt`, `location_id`, `evse_uid`, `party_id`, `power_class`, `power_band`, `city_latin`, `elstat_region_code`, `elstat_region_name`
 - Duration accounting (all `INTEGER`, summing to `86,400`):
   - `up_sec`, `down_sec` (plus breakdown `outoforder_sec`, `inoperative_sec`, `blocked_sec`), `ocpi_unknown_sec`, `not_live_sec`, `invalid_sec`, `unobserved_sec` (plus `archive_gap_sec`, `evse_absent_sec`), `known_live_sec` (`up_sec + down_sec`), `total_window_sec` (`86400`)
-- Ratios and activity (`DOUBLE` / `INTEGER`):
-  - `uptime_pct` (`up_sec / known_live_sec`, `NULL` when `known_live_sec = 0`)
-  - `coverage_pct` (`known_live_sec / 86400.0`)
-  - `ocpi_unknown_pct` (`ocpi_unknown_sec / 86400.0`)
-  - `unobserved_pct` (`unobserved_sec / 86400.0`)
+- Shares from 0 to 1, and activity (`DOUBLE` / `INTEGER`):
+  - `uptime_share` (`up_sec / known_live_sec`, `NULL` when `known_live_sec = 0`)
+  - `coverage_share` (`known_live_sec / 86400.0`)
+  - `ocpi_unknown_share` (`ocpi_unknown_sec / 86400.0`)
+  - `unobserved_share` (`unobserved_sec / 86400.0`)
   - `transition_count` (count of `is_transition_in = true`)
   - `stale_slot_share`, `has_tariff`, `is_final`
 
@@ -324,40 +324,37 @@ Columns:
 Grain: `(dt, party_id, power_class)`.
 Aggregates `gold.daily_evse_uptime` by `(dt, party_id, power_class)` using **duration-weighted sums** (never unweighted averages of per-EVSE percentages):
 - `charge_point_count`, `active_with_known_live_count`
-- `up_sec`, `down_sec`, `known_live_sec`, `ocpi_unknown_sec`, `unobserved_sec`, `total_window_sec`
-- `uptime_pct = SUM(up_sec) / NULLIF(SUM(known_live_sec), 0)`
-- `coverage_pct = SUM(known_live_sec) / NULLIF(SUM(total_window_sec), 0)`
-- `ocpi_unknown_pct = SUM(ocpi_unknown_sec) / NULLIF(SUM(total_window_sec), 0)`
-- `unobserved_pct = SUM(unobserved_sec) / NULLIF(SUM(total_window_sec), 0)`
+- `up_sec`, `down_sec` (plus `outoforder_sec`, `inoperative_sec`, `blocked_sec`), `known_live_sec`, `ocpi_unknown_sec`, `not_live_sec`, `invalid_sec`, `unobserved_sec`, `total_window_sec`
+- `uptime_share = SUM(up_sec) / NULLIF(SUM(known_live_sec), 0)`
+- `coverage_share = SUM(known_live_sec) / NULLIF(SUM(total_window_sec), 0)`
+- `ocpi_unknown_share = SUM(ocpi_unknown_sec) / NULLIF(SUM(total_window_sec), 0)`
+- `unobserved_share = SUM(unobserved_sec) / NULLIF(SUM(total_window_sec), 0)`
 - `transition_count`, `transitions_per_evse`
 - `avg_stale_slot_share`, `tariffed_charge_point_share`
 
-#### `gold.v_operator_uptime_normalized` (view)
-Grain: `(dt, party_id)`.
-Provides direct apples-to-apples cross-operator comparison by standardising each operator's `AC` and `DC` uptime against the national day's published `AC` / `DC` known-live weights (`w_ac`, `w_dc`):
-- Exposes `ac_charge_points`, `ac_uptime_pct`, `ac_coverage_pct`, `dc_charge_points`, `dc_uptime_pct`, `dc_coverage_pct`, `national_ac_weight`, `national_dc_weight`.
-- `normalized_uptime_pct = w_ac * ac_uptime_pct + w_dc * dc_uptime_pct` **only when** `ac_charge_points >= 5 AND dc_charge_points >= 5` and both uptimes are non-null (`is_mix_comparable = true`); otherwise `NULL` (`is_mix_comparable = false`) so AC-only or DC-only operators are never artificially extrapolated.
+Operators are compared for AC and DC separately. One figure across the AC/DC mix was built and removed before release (decision #30): it needs a coverage floor, and is defined with the metrics of M4.
 
 #### `gold.daily_region_uptime` (view)
 Grain: `(dt, elstat_region_code, elstat_region_name, power_class)`.
-Same duration-weighted uptime, coverage, `ocpi_unknown_pct`, `unobserved_pct`, charge-point count, and transition metrics as `gold.daily_operator_uptime`.
+The same measures as `gold.daily_operator_uptime`.
 
 #### `gold.daily_city_uptime` (view)
 Grain: `(dt, city_latin, elstat_region_code, power_class)`.
-Same duration-weighted metrics grouped over `city_latin` (so `Athens`, `Αθήνα`, and `Athina` aggregate as one city).
+The same measures, grouped over `city_latin` (so `Athens`, `Αθήνα`, and `Athina` aggregate as one city).
 
 ### 7.3 Checks and `agent_ro` boundary
 
 Checks on the staged day, before the write. Any failure stops the build with a non-zero exit:
 - Every row satisfies `up_sec + down_sec + ocpi_unknown_sec + not_live_sec + invalid_sec + unobserved_sec = 86400`.
-- `uptime_pct`, `coverage_pct`, `ocpi_unknown_pct` and `unobserved_pct` lie in `[0.0, 1.0]`, and `uptime_pct` is `NULL` only when `known_live_sec = 0`.
+- `uptime_share`, `coverage_share`, `ocpi_unknown_share` and `unobserved_share` lie in `[0.0, 1.0]`, and `uptime_share` is `NULL` only when `known_live_sec = 0`.
 - The grain keys of both tables are unique.
-- The charge points are exactly those of `cw.silver.dim_charge_points` for the day, which already excludes unpublished locations.
+- The charge points are exactly those of `cw.silver.dim_charge_points` for the day, which already excludes unpublished locations, and as many as `published_charge_points` in `silver_runs`.
 
 Postgres role isolation (`agent_ro.sql`, idempotent, run once by the owner; the password is never in the file):
 - Role `agent_ro` has `CONNECT` on the database, `USAGE` on schema `gold`, and `SELECT` on all tables and views in `gold` (including `ALTER DEFAULT PRIVILEGES`).
-- Explicitly revokes access to `public` and the DuckLake catalog schemas.
-- No `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `CREATE`, or `TEMP` privileges anywhere.
+- Explicitly revokes access to `public`, which holds the DuckLake catalog, and every earlier right on `gold`.
+- No `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `CREATE`, or `TEMP` privileges in this database.
+- The script stops if `agent_ro` belongs to another role or can still use `public`.
 
 ## 8. Test and verification matrix
 
@@ -382,7 +379,7 @@ All tests run offline against local DuckLake (zero network, zero GCP, zero Neon)
 
 ### Increment B offline tests (`packages/lake/tests/`)
 All tests run offline against a local DuckLake and a local DuckDB file for Gold:
-- Views: duration-weighted `daily_operator_uptime`, `daily_region_uptime`, `daily_city_uptime`, and `v_operator_uptime_normalized` (including `is_mix_comparable = false` when an operator has `< 5` AC or `< 5` DC charge points).
+- Views: `daily_operator_uptime`, `daily_region_uptime` and `daily_city_uptime` weigh by time, give the same measures, and keep AC and DC apart.
 - Checks: each rule of 7.3 has a staged day that breaks it, and nothing is written.
 - Build: no Silver run raises `GoldPrerequisiteError`; a second run gives identical rows; a Silver rebuild of a neighbour reaches Gold; an older day does not replace a newer `dim_charge_points`; `is_final` follows Silver.
 - The trimmed real fixture runs from raw to the views.
