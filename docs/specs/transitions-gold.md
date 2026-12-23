@@ -1,6 +1,6 @@
 # Transitions (SCD-2) and Gold marts spec
 
-*Status: approved by owner (2026-12-18). Increment A (Silver) is implemented and verified in dev on one day, 2026-12-17; Increment B (Gold) is not started. Amended by `docs/specs/silver-corrections.md` (2026-12-22). Implements the Silver SCD-2 transitions and Gold marts milestone in two increments (Increment A: Silver Polars SCD-2 in DuckLake; Increment B: Gold SQLMesh marts in Neon Postgres behind `agent_ro`). Read `AGENTS.md`, `GLOSSARY.md`, `docs/decisions.md`, and `docs/specs/m3-contracts.md` first: their hard rules and domain terms bind every section below.*
+*Status: approved by owner (2026-12-18). Increment A (Silver) is implemented and verified in dev on one day, 2026-12-17; Increment B (Gold) is not started. Amended by `docs/specs/silver-corrections.md` (2026-12-22) and, for Gold, by decision #30 (2026-12-23). Implements the Silver SCD-2 transitions and Gold marts milestone in two increments (Increment A: Silver Polars SCD-2 in DuckLake; Increment B: Gold tables and views in Neon Postgres behind `agent_ro`). Read `AGENTS.md`, `GLOSSARY.md`, `docs/decisions.md`, and `docs/specs/m3-contracts.md` first: their hard rules and domain terms bind every section below.*
 
 ## 1. Goal
 
@@ -22,8 +22,8 @@ flowchart LR
     quar[("M3 DuckLake<br/>cw.quarantine.*")]
     silver_job["Increment A: Polars diff<br/>chargewatch-lake silver"]
     silver[("Silver DuckLake<br/>cw.silver.evse_status_intervals<br/>cw.silver.dim_charge_points<br/>cw.silver.silver_runs")]
-    sqlmesh["Increment B: SQLMesh<br/>warehouse/"]
-    gold[("Neon Postgres gold.*<br/>dim_charge_points<br/>daily_evse_uptime<br/>daily_operator_uptime<br/>daily_region_uptime<br/>daily_city_uptime")]
+    gold_job["Increment B: daily build + checks<br/>chargewatch-lake gold"]
+    gold[("Neon Postgres gold.*<br/>tables: dim_charge_points, daily_evse_uptime<br/>views: operator, region, city, normalised")]
     agent["M4/M5/M6 consumers<br/>agent_ro (SELECT only)"]
 
     raw -->|read-only| bronze
@@ -32,8 +32,8 @@ flowchart LR
     val --> quar
     bronze -->|single-pass temp stage| silver_job
     silver_job --> silver
-    silver -->|INCREMENTAL_BY_TIME_RANGE| sqlmesh
-    sqlmesh --> gold
+    silver -->|one day at a time| gold_job
+    gold_job --> gold
     gold -->|agent_ro| agent
 ```
 
@@ -53,18 +53,19 @@ The spec defines both layers end-to-end so the Silver-to-Gold contract is locked
 - Live dev verification over multi-day dev Bronze partitions (`2026-12-14`, `2026-12-15`, `2026-12-17`).
 
 **Out of Increment A:**
-- SQLMesh project, Neon `gold` schema DDL, and `agent_ro` role provisioning (Increment B).
+- Neon `gold` schema DDL and `agent_ro` role provisioning (Increment B).
 - Any change to `src/chargewatch/logger/`, root `pyproject.toml`, `Dockerfile`, `dashboard/`, or production GCP resources.
 
-### Increment B: Gold marts via SQLMesh and `agent_ro` isolation (`warehouse/`)
+### Increment B: Gold tables, views and `agent_ro` isolation (`packages/lake/`)
+
+*Reshaped 2026-12-23 by decision #30: two stored tables, plain SQL views, no SQLMesh and no `warehouse/` project.*
 
 **In:**
-- Create `warehouse/` SQLMesh project (`warehouse/pyproject.toml`, `warehouse/config.yaml`, `warehouse/models/`, `warehouse/audits/`, `warehouse/tests/`).
-- Implement SQLMesh Python bridge model reading `cw.silver.*` from DuckLake per `dt` range (`INCREMENTAL_BY_TIME_RANGE`) into Neon Postgres `gold.daily_evse_uptime` and `gold.dim_charge_points`.
-- Implement downstream SQLMesh SQL models in Neon Postgres: `gold.daily_operator_uptime`, `gold.daily_region_uptime`, `gold.daily_city_uptime`, and `gold.v_operator_uptime_normalized`.
-- Provide idempotent SQL DDL script (`warehouse/sql/setup_gold_agent_ro.sql`) creating the `gold` schema and locked-down `agent_ro` role (read-only `SELECT` on `gold.*`, explicitly denied writes and denied access to DuckLake catalog tables).
-- Offline SQLMesh unit tests and an `agent_ro` privilege verification test; add `warehouse/pyproject.toml` to `tests/test_guardrails.py`.
-- Live dev Neon verification (`sqlmesh plan` + `sqlmesh audit` + `agent_ro` smoke queries).
+- Implement `packages/lake/src/chargewatch_lake/gold.py` and `chargewatch-lake gold --day`: read `cw.silver.*` for one day, check it, and replace that day in Neon Postgres.
+- Add `packages/lake/src/chargewatch_lake/sql/gold_schema.sql`: the tables `gold.dim_charge_points` and `gold.daily_evse_uptime`, and the views `gold.daily_operator_uptime`, `gold.daily_region_uptime`, `gold.daily_city_uptime` and `gold.v_operator_uptime_normalized`.
+- Add `packages/lake/src/chargewatch_lake/sql/agent_ro.sql`: the locked-down `agent_ro` role (read-only `SELECT` on `gold.*`, denied writes and denied access to DuckLake catalog tables).
+- Offline tests of the build, the checks and the views, and an `agent_ro` privilege proof.
+- Live dev proof on Neon: build the loaded days, measure storage per day, run the `agent_ro` queries.
 
 **Out of Increment B:**
 - Semantic layer definitions (M4), NL-to-SQL agent and evals (M5), MCP server (M6), and Cloud Run Job scheduling updates (follow-up once dev Gold proof passes).
@@ -275,22 +276,37 @@ Grain: `dt` (one row per built UTC date).
   - Exits `0` for `"built"` or `"skipped_empty"`.
   - Exits non-zero on missing M3 prerequisite (`SilverPrerequisiteError`) without writing partial Silver rows.
 
-## 7. Increment B: Gold marts via SQLMesh (`warehouse/` -> Neon Postgres `gold.*`)
+## 7. Increment B: Gold tables and views (`chargewatch-lake gold` -> Neon Postgres `gold.*`)
 
-### 7.1 Engine bridge and Neon storage discipline
+### 7.1 Build and storage
 
-Full multi-year interval history stays in DuckLake (`cw.silver.evse_status_intervals` on GCS Parquet). Neon Postgres stores only compact Gold analytical tables (`gold.*`), preserving Neon's free-tier storage budget:
-- SQLMesh runs against the **Neon Postgres** gateway (using a direct `sslmode=require` connection string from Secret Manager / env var; never committed to the repo).
-- Two SQLMesh Python entry models (`INCREMENTAL_BY_TIME_RANGE` on `dt` for `daily_evse_uptime`, `FULL` refresh of latest `dt` for `dim_charge_points`) read `cw.silver.*` through `chargewatch_lake.catalog.connect_ducklake`, aggregate per `(dt, location_id, evse_uid)` in DuckDB/Polars, and yield compact DataFrames directly into Neon Postgres `gold.*`.
-- Downstream SQLMesh SQL models (`daily_operator_uptime`, `daily_region_uptime`, `daily_city_uptime`, `v_operator_uptime_normalized`) run purely inside Neon Postgres SQL with SQLMesh column-level lineage, `INCREMENTAL_BY_TIME_RANGE`, and built-in SQLMesh audits.
+Full interval history stays in DuckLake (`cw.silver.evse_status_intervals` on GCS Parquet). Neon holds two tables and the views over them, in the `gold` schema of the database that also holds the DuckLake catalog (decision #4).
+
+`chargewatch-lake gold --day YYYY-MM-DD|yesterday|today`:
+1. Reads `cw.silver.silver_runs` for the day. No row raises `GoldPrerequisiteError` and writes nothing. `skipped_empty` leaves the day without Gold rows.
+2. Aggregates the day's Silver rows per `(dt, location_id, evse_uid)` into a local DuckDB temp table.
+3. Runs the checks of 7.3 on that temp table. A day that fails a check never reaches Neon.
+4. Replaces the day in `gold.daily_evse_uptime` (`DELETE WHERE dt = ?`, then `INSERT`) and all of `gold.dim_charge_points` from the latest built Silver day, in one Postgres transaction.
+5. Does the same for the previous and the next day when Silver has built them, because a Silver build can change its neighbours.
+6. Prints one JSON line per day, `{"event": "gold_build", ...}`.
+
+The connection reuses the catalog secret and its checks (direct host, `sslmode=require`, redacted errors) through DuckDB's `postgres` extension, which the lake already loads. No new dependency is needed. With a local catalog, Gold is written to a local DuckDB file.
+
+Tables and views are created by one idempotent file, `gold_schema.sql`. The views use only syntax that Postgres and DuckDB share, so the offline tests run the same file.
+
+**Storage.** `daily_evse_uptime` gains about 10,200 rows a day, an estimated 1 GB a year with its index. The Neon free plan allows 1 GB per project (checked 2026-12-23), shared with the catalog. The dev proof measures the real size per day. The views keep no history of their own: before any day is deleted from `daily_evse_uptime`, the operator, region and city views must become stored tables. Silver can rebuild every deleted day.
 
 ### 7.2 Gold tables and views (`gold.*`)
 
-#### `gold.dim_charge_points` (latest published snapshot)
+Every daily table and view carries `is_final`, taken from `cw.silver.silver_runs`. It is the same for all rows of a day.
+
+`uptime_pct` measures what operators report, not what a driver finds: an old `AVAILABLE` status counts as up. Public texts call it **reported uptime** and show coverage and the stale share beside it.
+
+#### `gold.dim_charge_points` (table, latest published snapshot)
 Grain: `(location_id, evse_uid)`.
 Columns: `as_of_dt`, `location_id`, `evse_uid`, `evse_id`, `party_id`, `city_raw`, `city_latin`, `elstat_region_code`, `elstat_region_name`, `latitude`, `longitude`, `parking_type`, `power_class`, `max_power_kw`, `power_band`, `connector_count`, `has_renewable_energy_mix`, `in_dynamic_on_dt`, `has_tariff_on_dt`.
 
-#### `gold.daily_evse_uptime` (`INCREMENTAL_BY_TIME_RANGE` on `dt`)
+#### `gold.daily_evse_uptime` (table, replaced by `dt`)
 Grain: `(dt, location_id, evse_uid)`.
 Columns:
 - Keys and dimensions: `dt`, `location_id`, `evse_uid`, `party_id`, `power_class`, `power_band`, `city_latin`, `elstat_region_code`, `elstat_region_name`
@@ -302,9 +318,9 @@ Columns:
   - `ocpi_unknown_pct` (`ocpi_unknown_sec / 86400.0`)
   - `unobserved_pct` (`unobserved_sec / 86400.0`)
   - `transition_count` (count of `is_transition_in = true`)
-  - `stale_slot_share`, `has_tariff`
+  - `stale_slot_share`, `has_tariff`, `is_final`
 
-#### `gold.daily_operator_uptime` (`INCREMENTAL_BY_TIME_RANGE` on `dt`)
+#### `gold.daily_operator_uptime` (view)
 Grain: `(dt, party_id, power_class)`.
 Aggregates `gold.daily_evse_uptime` by `(dt, party_id, power_class)` using **duration-weighted sums** (never unweighted averages of per-EVSE percentages):
 - `charge_point_count`, `active_with_known_live_count`
@@ -322,25 +338,25 @@ Provides direct apples-to-apples cross-operator comparison by standardising each
 - Exposes `ac_charge_points`, `ac_uptime_pct`, `ac_coverage_pct`, `dc_charge_points`, `dc_uptime_pct`, `dc_coverage_pct`, `national_ac_weight`, `national_dc_weight`.
 - `normalized_uptime_pct = w_ac * ac_uptime_pct + w_dc * dc_uptime_pct` **only when** `ac_charge_points >= 5 AND dc_charge_points >= 5` and both uptimes are non-null (`is_mix_comparable = true`); otherwise `NULL` (`is_mix_comparable = false`) so AC-only or DC-only operators are never artificially extrapolated.
 
-#### `gold.daily_region_uptime` (`INCREMENTAL_BY_TIME_RANGE` on `dt`)
+#### `gold.daily_region_uptime` (view)
 Grain: `(dt, elstat_region_code, elstat_region_name, power_class)`.
 Same duration-weighted uptime, coverage, `ocpi_unknown_pct`, `unobserved_pct`, charge-point count, and transition metrics as `gold.daily_operator_uptime`.
 
-#### `gold.daily_city_uptime` (`INCREMENTAL_BY_TIME_RANGE` on `dt`)
+#### `gold.daily_city_uptime` (view)
 Grain: `(dt, city_latin, elstat_region_code, power_class)`.
 Same duration-weighted metrics grouped over `city_latin` (so `Athens`, `Αθήνα`, and `Athina` aggregate as one city).
 
-### 7.3 SQLMesh audits and `agent_ro` boundary
+### 7.3 Checks and `agent_ro` boundary
 
-Built-in SQLMesh audits (run on every `sqlmesh plan` / `sqlmesh run`):
-- `assert_evse_day_sums_to_86400`: every row in `gold.daily_evse_uptime` satisfies `up_sec + down_sec + ocpi_unknown_sec + not_live_sec + invalid_sec + unobserved_sec = 86400`.
-- `assert_ratios_in_unit_interval`: `uptime_pct`, `coverage_pct`, `ocpi_unknown_pct`, `unobserved_pct` lie in `[0.0, 1.0]` (or `NULL` for `uptime_pct` when `known_live_sec = 0`).
-- `assert_grain_uniqueness`: primary grain keys are unique on every Gold table.
-- `assert_no_unpublished_locations`: zero rows in `gold.dim_charge_points` carry `publish = false`.
+Checks on the staged day, before the write. Any failure stops the build with a non-zero exit:
+- Every row satisfies `up_sec + down_sec + ocpi_unknown_sec + not_live_sec + invalid_sec + unobserved_sec = 86400`.
+- `uptime_pct`, `coverage_pct`, `ocpi_unknown_pct` and `unobserved_pct` lie in `[0.0, 1.0]`, and `uptime_pct` is `NULL` only when `known_live_sec = 0`.
+- The grain keys of both tables are unique.
+- The charge points are exactly those of `cw.silver.dim_charge_points` for the day, which already excludes unpublished locations.
 
-Postgres role isolation (`warehouse/sql/setup_gold_agent_ro.sql`, idempotent):
+Postgres role isolation (`agent_ro.sql`, idempotent, run once by the owner; the password is never in the file):
 - Role `agent_ro` has `CONNECT` on the database, `USAGE` on schema `gold`, and `SELECT` on all tables and views in `gold` (including `ALTER DEFAULT PRIVILEGES`).
-- Explicitly revokes access to `public`, DuckLake catalog schemas, and any SQLMesh internal state schemas (`sqlmesh__*`).
+- Explicitly revokes access to `public` and the DuckLake catalog schemas.
 - No `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `CREATE`, or `TEMP` privileges anywhere.
 
 ## 8. Test and verification matrix
@@ -364,7 +380,11 @@ All tests run offline against local DuckLake (zero network, zero GCP, zero Neon)
    - Fails closed with `SilverPrerequisiteError` if M3 `validate_day` has not run for `dt`.
    - Trimmed real fixture (`dashboard/tests/fixtures/`) end-to-end: unpublished locations excluded, `dynamic_only` orphan excluded, shared `evse_uid` across two locations preserved, re-running `build_silver_day` twice yields identical counts and zero duplicate rows.
 
-### Increment B offline tests (`warehouse/tests/`)
-- SQLMesh unit tests verifying duration-weighted `daily_operator_uptime`, `daily_region_uptime`, `daily_city_uptime`, and `v_operator_uptime_normalized` (including `is_mix_comparable = false` when an operator has `< 5` AC or `< 5` DC charge points).
-- SQLMesh audit checks (`86400s` sum, ratios in `[0, 1]`, grain uniqueness).
-- `agent_ro` RBAC test (SQL verification script + live dev Neon proof that `agent_ro` can `SELECT` `gold.*` and is denied writes and DuckLake metadata access).
+### Increment B offline tests (`packages/lake/tests/`)
+All tests run offline against a local DuckLake and a local DuckDB file for Gold:
+- Views: duration-weighted `daily_operator_uptime`, `daily_region_uptime`, `daily_city_uptime`, and `v_operator_uptime_normalized` (including `is_mix_comparable = false` when an operator has `< 5` AC or `< 5` DC charge points).
+- Checks: each rule of 7.3 has a staged day that breaks it, and nothing is written.
+- Build: no Silver run raises `GoldPrerequisiteError`; a second run gives identical rows; a Silver rebuild of a neighbour reaches Gold; an older day does not replace a newer `dim_charge_points`; `is_final` follows Silver.
+- The trimmed real fixture runs from raw to the views.
+
+Live dev proof on Neon, because DuckDB has no roles: the views give the same figures as the offline run on the same day, and `agent_ro` can `SELECT` from `gold.*` and is denied writes and DuckLake metadata access.

@@ -64,6 +64,9 @@ SQLMesh's `incremental_by_time_range` is built for time-partitioned feeds; in db
 same behaviour is hand-rolled. SQLMesh also brings column-level lineage and virtual
 data environments, which pair well with Neon branches.
 
+*Superseded in part 2026-12-23 by #30:* Polars stays for diffing. SQLMesh is not used; Gold
+is plain SQL.
+
 ### 9. All models via Vertex AI
 Vertex Model Garden serves both Gemini and Claude, so one auth, one billing, one SDK.
 
@@ -282,3 +285,31 @@ logger's 256 MiB / 60s service shape (#2, #15).
 
 *Reverses if:* daily Bronze Parquet proves unnecessary and the Polars diff reads raw `.json.zip`
 directly into SCD-2 transitions without a Bronze DuckLake table.
+
+---
+
+*#30 added 2026-12-23. It replaces the SQLMesh half of #8.*
+
+### 30. Gold is two tables and plain SQL views, without SQLMesh
+Ruled 2026-12-23, before any Gold code existed. Gold stores two tables in Neon,
+`gold.dim_charge_points` and `gold.daily_evse_uptime`. Uptime by operator, region and city,
+and the AC/DC normalised comparison, are Postgres views over them. A `chargewatch-lake gold`
+command writes one day at a time. The design is section 7 of `docs/specs/transitions-gold.md`.
+
+Reasons:
+- **There is little to model.** The incremental part is one table replaced by day, the same
+  delete and insert that Silver already does. The rest is a handful of aggregates.
+- **SQLMesh would cost more than it saves here.** It adds a second project with its own
+  dependencies, a state schema in Neon, and a new copy of a table for each version of its
+  model, inside a free plan of 1 GB per project.
+- **Views have one definition and no refresh.** A figure per operator cannot disagree with the
+  charge points it comes from.
+
+*Given up:* column-level lineage and virtual data environments. Checks run in the command,
+before the write, in place of SQLMesh audits.
+
+*Consequence:* the views have no history of their own. If old days ever leave
+`daily_evse_uptime`, the views must become stored tables first.
+
+*Reverses if:* models start to depend on each other in several layers, or the views become too
+slow or too large to compute on read. Then compare SQLMesh and dbt again.
