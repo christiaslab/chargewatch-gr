@@ -18,6 +18,7 @@ from chargewatch_lake.gold import (
     GoldPrerequisiteError,
     build_gold,
     init_gold_schema,
+    stale_days,
 )
 from chargewatch_raw.layout import RawObject
 
@@ -25,6 +26,7 @@ DAY1 = date(2026, 12, 16)
 DAY2 = date(2026, 12, 17)
 DAILY = "gold_db.gold.daily_evse_uptime"
 DIM = "gold_db.gold.dim_charge_points"
+DAYS = "gold_db.gold.days"
 FULL_DAY = [("AVAILABLE", 86400)]
 
 
@@ -116,29 +118,43 @@ def test_no_known_status_gives_no_uptime(lake):
 
 def test_a_second_run_changes_nothing(lake):
     write_silver_day(lake, DAY1, [Point("L1", FULL_DAY), Point("L2", [("OUTOFORDER", 86400)])])
-    first_results = build_gold(lake, DAY1)
-    first = (_rows(lake), _rows(lake, DIM))
-    second_results = build_gold(lake, DAY1)
-    assert (_rows(lake), _rows(lake, DIM)) == first
-    assert len(first[0]) == len(first[1]) == 2
-    assert [r.charge_points for r in second_results] == [r.charge_points for r in first_results]
+    assert build_gold(lake, DAY1).charge_points == 2
+    first = (_rows(lake), _rows(lake, DIM), _rows(lake, DAYS))
+    assert build_gold(lake, DAY1).charge_points == 2
+    assert (_rows(lake), _rows(lake, DIM), _rows(lake, DAYS)) == first
+    assert [len(rows) for rows in first] == [2, 2, 1]
 
 
-def test_a_rebuilt_neighbour_reaches_gold(lake):
-    write_silver_day(lake, DAY1, [Point("L1", FULL_DAY)], final=False)
-    write_silver_day(lake, DAY2, [Point("L1", FULL_DAY)], final=False)
+def test_a_day_is_stale_until_gold_holds_its_latest_silver(lake):
+    assert stale_days(lake) == []
+    for day in (DAY2, DAY1):
+        write_silver_day(lake, day, [Point("L1", FULL_DAY)])
+    assert stale_days(lake) == [DAY1, DAY2]
+    for day in (DAY1, DAY2):
+        build_gold(lake, day)
+    assert stale_days(lake) == []
+
+    write_silver_day(lake, DAY1, [Point("L1", [("BLOCKED", 86400)])])
+    assert stale_days(lake) == [DAY1]
     build_gold(lake, DAY1)
-    write_silver_day(lake, DAY1, [Point("L1", [("BLOCKED", 86400)])], final=True)
-
-    results = build_gold(lake, DAY2)
-
-    assert [(r.day, r.is_final) for r in results] == [(DAY1, True), (DAY2, False)]
-    assert lake.execute(
-        f"SELECT dt, uptime_share, is_final FROM {DAILY} ORDER BY dt"
-    ).fetchall() == [
-        (DAY1, 0.0, True),
-        (DAY2, 1.0, False),
+    assert lake.execute(f"SELECT dt, uptime_share FROM {DAILY} ORDER BY dt").fetchall() == [
+        (DAY1, 0.0),
+        (DAY2, 1.0),
     ]
+    # Silver withdraws a final mark without building the day again.
+    lake.execute("UPDATE cw.silver.silver_runs SET is_final = FALSE WHERE dt = ?", [DAY2])
+    assert stale_days(lake) == [DAY2]
+
+
+@pytest.mark.parametrize(
+    ("revision", "rules"), [('{"rules": 7}', 7), ('{"2026-12-16": "a1"}', 0), (None, 0)]
+)
+def test_gold_holds_the_number_of_the_silver_rules(lake, revision, rules):
+    write_silver_day(lake, DAY1, [Point("L1", FULL_DAY)])
+    lake.execute("UPDATE cw.silver.silver_runs SET input_revision = ?", [revision])
+    build_gold(lake, DAY1)
+    assert lake.execute(f"SELECT silver_rules FROM {DAYS}").fetchall() == [(rules,)]
+    assert stale_days(lake) == []
 
 
 def test_an_older_day_does_not_replace_the_latest_charge_points(lake):
@@ -153,11 +169,12 @@ def test_a_day_that_became_empty_loses_its_rows(lake):
     write_silver_day(lake, DAY1, [Point("L1", FULL_DAY)])
     build_gold(lake, DAY1)
     write_silver_day(lake, DAY1, [], status="skipped_empty")
-    results = build_gold(lake, DAY1)
-    assert [(r.status, r.charge_points, r.uptime_share) for r in results] == [
-        ("skipped_empty", 0, None)
-    ]
+    result = build_gold(lake, DAY1)
+    assert (result.status, result.charge_points, result.uptime_share) == ("skipped_empty", 0, None)
     assert _rows(lake) == []
+    assert lake.execute(f"SELECT dt, status, charge_points FROM {DAYS}").fetchall() == [
+        (DAY1, "skipped_empty", 0)
+    ]
 
 
 @pytest.mark.parametrize(
@@ -178,7 +195,7 @@ def test_a_day_that_became_empty_loses_its_rows(lake):
 def test_each_rule_stops_the_write(lake, monkeypatch, damage, rule):
     write_silver_day(lake, DAY1, [Point("L1", FULL_DAY)])
     build_gold(lake, DAY1)
-    before = (_rows(lake), _rows(lake, DIM))
+    before = (_rows(lake), _rows(lake, DIM), _rows(lake, DAYS))
 
     def damaged_stage(con, day, *, alias):
         stage(con, day, alias=alias)
@@ -188,7 +205,7 @@ def test_each_rule_stops_the_write(lake, monkeypatch, damage, rule):
     monkeypatch.setattr(gold, "_stage", damaged_stage)
     with pytest.raises(GoldCheckError, match=f"{rule}: 1 on 2026-12-16"):
         build_gold(lake, DAY1)
-    assert (_rows(lake), _rows(lake, DIM)) == before
+    assert (_rows(lake), _rows(lake, DIM), _rows(lake, DAYS)) == before
 
 
 @pytest.mark.parametrize(
@@ -202,24 +219,26 @@ def test_each_rule_stops_the_write(lake, monkeypatch, damage, rule):
         ),
     ],
 )
-def test_a_broken_neighbour_stops_the_build_and_is_named(lake, damage, rule):
+def test_a_broken_silver_day_is_refused_and_the_day_before_is_not(lake, damage, rule):
     for day in (DAY1, DAY2):
         write_silver_day(lake, day, [Point("L1", FULL_DAY)])
-    lake.execute(f"{damage} WHERE dt = DATE '2026-12-16'")
-    with pytest.raises(GoldCheckError, match=f"{rule}: 1 on 2026-12-16"):
+    lake.execute(f"{damage} WHERE dt = DATE '2026-12-17'")
+    with pytest.raises(GoldCheckError, match=f"{rule}: 1 on 2026-12-17"):
         build_gold(lake, DAY2)
-    assert _rows(lake) == _rows(lake, DIM) == []
+    assert _rows(lake) == _rows(lake, DIM) == _rows(lake, DAYS) == []
+    build_gold(lake, DAY1)
+    assert stale_days(lake) == [DAY2]
 
 
 def test_a_failed_write_leaves_the_earlier_rows(lake):
     write_silver_day(lake, DAY1, [Point("L1", FULL_DAY)])
     build_gold(lake, DAY1)
-    before = _rows(lake)
+    before = (_rows(lake), _rows(lake, DAYS))
     write_silver_day(lake, DAY1, [Point("L1", [("BLOCKED", 86400)])])
     lake.execute(f"ALTER TABLE {DIM} RENAME TO moved_away")
     with pytest.raises(duckdb.Error, match="dim_charge_points does not exist"):
         build_gold(lake, DAY1)
-    assert _rows(lake) == before
+    assert (_rows(lake), _rows(lake, DAYS)) == before
 
 
 def test_a_failed_commit_is_the_error_that_is_shown():
@@ -229,7 +248,7 @@ def test_a_failed_commit_is_the_error_that_is_shown():
                 raise duckdb.TransactionException(f"{sql} failed")
 
     with pytest.raises(duckdb.Error, match="COMMIT failed"):
-        gold._write(LostCon(), [DAY1])  # type: ignore[arg-type]
+        gold._write(LostCon(), DAY1, replace_dim=True)  # type: ignore[arg-type]
 
 
 def test_real_fixture_from_raw_to_the_views(tmp_path, monkeypatch, capsys):
@@ -258,6 +277,8 @@ def test_real_fixture_from_raw_to_the_views(tmp_path, monkeypatch, capsys):
     gold = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert (gold["event"], gold["status"], gold["is_final"]) == ("gold_build", "built", False)
     assert gold["charge_points"] == silver["published_charge_points"]
+    assert cli_main(["gold"]) == 0
+    assert capsys.readouterr().out == ""
 
     con = connect_ducklake(catalog, str(tmp_path / "lake"))
     try:

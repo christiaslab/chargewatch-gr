@@ -2,23 +2,25 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from _helpers import write_raw, zip_fixture, zip_json
+from _helpers import FIXTURES_DIR, write_raw, zip_fixture, zip_json, zip_text
 
 from chargewatch_lake.bronze import LocalRawStore, load_day
 from chargewatch_lake.catalog import (
     MANIFEST_TABLE,
     QUARANTINE_VIOLATIONS_TABLE,
+    SILVER_DIM_TABLE,
     SILVER_INTERVALS_TABLE,
     SILVER_RUNS_TABLE,
     connect_ducklake,
     init_lake_schemas,
 )
 from chargewatch_lake.cli import main as cli_main
-from chargewatch_lake.silver import build_silver_day, stale_neighbours
+from chargewatch_lake.silver import SILVER_RULES, build_silver_day, stale_neighbours
 from chargewatch_lake.validate import validate_day
 from chargewatch_raw.layout import RawObject
 
@@ -215,6 +217,36 @@ def test_real_fixture_covers_every_published_point_when_most_snapshots_miss_it(l
         f"SELECT SUM(duration_sec) FROM {SILVER_INTERVALS_TABLE} GROUP BY location_id, evse_uid"
     ).fetchall()
     assert totals == [(86400,)] * result.published_charge_points
+
+
+# When a figure of Silver changes on purpose, raise SILVER_RULES and set both values here.
+SILVER_FINGERPRINT = (1, "2b732f572f9d37ac")
+
+
+def test_a_changed_figure_needs_a_new_number_for_the_rules(lake):
+    con, raw_root = lake
+    midnight = datetime(2026, 12, 6, tzinfo=UTC)
+    day = midnight.date()
+    snapshot = (FIXTURES_DIR / "dynamic.json").read_text(encoding="utf-8")
+    changed = snapshot.replace('"AVAILABLE"', '"BLOCKED"')
+    days = [day + timedelta(days=offset) for offset in (-1, 0, 1)]
+    for offset in (-1, 0, 1):
+        slot = midnight + timedelta(days=offset)
+        write_raw(raw_root, RawObject("static", slot).name, zip_fixture("static.json"))
+    # The first and last ten minutes of the day depend on the days beside it. Between them are
+    # changes of status and a gap in the archive.
+    slots = {-10: changed, 10: snapshot, 20: changed, 60: snapshot, 1420: snapshot, 1440: changed}
+    for minutes, text in slots.items():
+        slot = midnight + timedelta(minutes=minutes)
+        write_raw(raw_root, RawObject("dynamic", slot).name, zip_text(text))
+    _load_and_validate(con, LocalRawStore(raw_root), *days)
+    build_silver_day(con, day)
+    rows = [
+        con.execute(f"SELECT CAST(t AS VARCHAR) FROM {table} t ORDER BY ALL").fetchall()
+        for table in (SILVER_INTERVALS_TABLE, SILVER_DIM_TABLE)
+    ]
+    digest = hashlib.sha256(repr(rows).encode()).hexdigest()[:16]
+    assert (SILVER_RULES, digest) == SILVER_FINGERPRINT
 
 
 def test_cli_rebuilds_the_previous_day(tmp_path, monkeypatch, capsys):

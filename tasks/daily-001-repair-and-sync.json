@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "task_id": "daily-001-repair-and-sync",
+  "goal": "Implement docs/specs/daily-run.md: chargewatch-lake daily brings Bronze, Silver and Gold up to date for the last N days and repairs days that an earlier run missed or failed, Gold records which days it holds, and a change to the Silver rules marks old days for rebuilding.",
+  "owned_paths": [
+    "tasks/daily-001-repair-and-sync.json",
+    "tasks/gold-001-tables-and-views.json",
+    "docs/specs/daily-run.md",
+    "docs/specs/transitions-gold.md",
+    "docs/decisions.md",
+    "packages/lake/src/chargewatch_lake/daily.py",
+    "packages/lake/src/chargewatch_lake/gold.py",
+    "packages/lake/src/chargewatch_lake/silver.py",
+    "packages/lake/src/chargewatch_lake/catalog.py",
+    "packages/lake/src/chargewatch_lake/settings.py",
+    "packages/lake/src/chargewatch_lake/cli.py",
+    "packages/lake/src/chargewatch_lake/sql/gold_schema.sql",
+    "packages/lake/tests/_helpers.py",
+    "packages/lake/tests/test_daily.py",
+    "packages/lake/tests/test_gold_build.py",
+    "packages/lake/tests/test_gold_views.py",
+    "packages/lake/tests/test_silver_days.py",
+    "packages/lake/tests/test_catalog_security.py",
+    "README.md",
+    "CHANGELOG.md",
+    "GLOSSARY.md"
+  ],
+  "out_of_scope": [
+    "infra/dev/, Dockerfile.lake, the schedule, alerts and any production resource",
+    "read access to the production raw bucket and the load of the archive since 2026-09-23",
+    "the logger, the raw buckets, and the rules of Bronze, validation and Silver",
+    "a login for agent_ro, new dependencies, the dashboard, the report and any model"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/daily-001-repair-and-sync.json",
+    "uv run --frozen --no-sync pytest packages/lake/tests/test_daily.py packages/lake/tests/test_gold_build.py",
+    "uv run --frozen --no-sync ruff check",
+    "uv run --frozen --no-sync ruff format --check",
+    "uv run --frozen --no-sync pytest",
+    "uv run --frozen --project dashboard pytest dashboard/tests",
+    "python3 tools/pr_secret_scan.py --all",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "Pull request opened by scripts/push_increment.py, with every done_means result and the dev proof: a deleted Gold day comes back equal to Silver, and a second run writes nothing. Not merged.",
+  "note": "Serves decision #30 and the architecture review of 2026-12-23. Adds decision #31 for the daily run and for Gold in its own database, once the owner has ruled. tasks/gold-001-tables-and-views.json is finished and is removed. Order: offline build and tests, a run on a local Postgres, cold review, owner approval, dev proof, then commit. README.md, CHANGELOG.md and GLOSSARY.md change only after the dev proof."
+}

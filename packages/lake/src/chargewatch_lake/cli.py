@@ -25,11 +25,13 @@ from chargewatch_lake.catalog import (
     scrub_secret_values,
 )
 from chargewatch_lake.contracts import ContractViolationError
+from chargewatch_lake.daily import last_complete_days, run_daily
 from chargewatch_lake.gold import (
     GoldCheckError,
     GoldPrerequisiteError,
     build_gold,
     init_gold_schema,
+    stale_days,
 )
 from chargewatch_lake.settings import LakeSettings
 from chargewatch_lake.silver import SilverPrerequisiteError, build_silver_day, stale_neighbours
@@ -37,12 +39,16 @@ from chargewatch_lake.validate import validate_day
 from chargewatch_raw.layout import Feed
 
 
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
 def _parse_day(value: str) -> date:
     cleaned = value.strip().lower()
     if cleaned == "yesterday":
-        return datetime.now(UTC).date() - timedelta(days=1)
+        return _today() - timedelta(days=1)
     if cleaned == "today":
-        return datetime.now(UTC).date()
+        return _today()
     try:
         return date.fromisoformat(value.strip())
     except ValueError as exc:
@@ -109,13 +115,30 @@ def _build_parser() -> argparse.ArgumentParser:
 
     gold_parser = sub.add_parser(
         "gold",
-        help="Write one built Silver day, and its neighbours, to the Gold tables in Postgres",
+        help="Write to the Gold tables in Postgres every day that differs from Silver",
     )
     gold_parser.add_argument(
         "--day",
-        required=True,
+        default=None,
         type=_parse_day,
-        help="UTC date to write (YYYY-MM-DD, 'yesterday', or 'today')",
+        help="Write only this UTC date, in any case (YYYY-MM-DD, 'yesterday', or 'today')",
+    )
+
+    daily_parser = sub.add_parser(
+        "daily",
+        help="Bring the last complete UTC days up to date in Bronze, Silver and Gold",
+    )
+    daily_parser.add_argument(
+        "--days",
+        type=int,
+        default=10,
+        help="Number of complete UTC days to cover (default: 10)",
+    )
+    daily_parser.add_argument(
+        "--raw-dir",
+        type=Path,
+        default=None,
+        help="Optional local directory backing the raw archive instead of GCS",
     )
 
     status_parser = sub.add_parser("status", help="Show recent Bronze load status")
@@ -141,7 +164,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     settings = LakeSettings()
     settings.ensure_distinct_gcs_buckets()
-    catalog_target = settings.resolve_catalog_target()
+    catalog_target = gold_target = settings.resolve_catalog_target()
+    if args.command in ("gold", "daily"):
+        gold_target = settings.resolve_gold_target(catalog_target)
+
+    def redact(message: str) -> str:
+        return scrub_secret_values(scrub_secret_values(message, catalog_target), gold_target)
+
+    def open_gold() -> None:
+        attach_gold(con, gold_target)
+        init_gold_schema(con)
 
     con = connect_ducklake(catalog_target, settings.lake_data_path)
     try:
@@ -213,27 +245,40 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.command == "gold":
             init_lake_schemas(con)
-            attach_gold(con, catalog_target)
-            init_gold_schema(con)
-            try:
-                gold_results = build_gold(con, args.day)
-            except (GoldPrerequisiteError, GoldCheckError) as exc:
-                failure = "prerequisite" if isinstance(exc, GoldPrerequisiteError) else "check"
-                print(
-                    json.dumps(
-                        {
-                            "event": "gold_build",
-                            "day": args.day.isoformat(),
-                            "status": f"failed_{failure}",
-                            "error": str(exc),
-                        }
-                    ),
-                    file=sys.stderr,
-                )
-                return 1
-            for gold_result in gold_results:
-                print(json.dumps({"event": "gold_build", **gold_result.to_dict()}))
-            return 0
+            open_gold()
+            exit_code = 0
+            for day in [args.day] if args.day else stale_days(con):
+                try:
+                    gold_result = build_gold(con, day)
+                    print(json.dumps({"event": "gold_build", **gold_result.to_dict()}))
+                except (GoldPrerequisiteError, GoldCheckError) as exc:
+                    failure = "prerequisite" if isinstance(exc, GoldPrerequisiteError) else "check"
+                    print(
+                        json.dumps(
+                            {
+                                "event": "gold_build",
+                                "day": day.isoformat(),
+                                "status": f"failed_{failure}",
+                                "error": str(exc),
+                            }
+                        ),
+                        file=sys.stderr,
+                    )
+                    exit_code = 1
+            return exit_code
+
+        if args.command == "daily":
+            window = last_complete_days(_today(), args.days)
+            raw_store = _make_raw_store(settings, args.raw_dir)
+            init_lake_schemas(con)
+            return run_daily(
+                con,
+                raw_store,
+                window,
+                open_gold=open_gold,
+                raw_prefix=settings.raw_prefix,
+                redact=redact,
+            )
 
         if args.command == "status":
             init_lake_schemas(con)
@@ -245,9 +290,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     except duckdb.Error as exc:
         # When a Postgres connection fails, DuckDB puts the whole connection string in the error.
-        raise RuntimeError(
-            f"{type(exc).__name__}: {scrub_secret_values(str(exc), catalog_target)}"
-        ) from None
+        raise RuntimeError(f"{type(exc).__name__}: {redact(str(exc))}") from None
     finally:
         con.close()
 
