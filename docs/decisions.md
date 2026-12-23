@@ -308,6 +308,11 @@ Reasons:
 *Given up:* column-level lineage and virtual data environments. Checks run in the command,
 before the write, in place of SQLMesh audits.
 
+*Amended 2026-12-23, after the dev proof:* the AC/DC normalised comparison is not part of Gold
+yet. It called an operator comparable by its number of charge points alone, even with 15 known
+minutes in a day. It returns with the metric definitions of M4 and a coverage floor. Until then
+operators are compared for AC and DC separately.
+
 *Consequence:* the views have no history of their own. If old days ever leave
 `daily_evse_uptime`, the views must become stored tables first.
 

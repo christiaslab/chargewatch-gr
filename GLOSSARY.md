@@ -27,4 +27,6 @@ Domain terms for chargewatch-gr. Code, docs and reviews use these names.
 - **Status interval**: an unbroken run of one status for one charge point, clipped to the UTC day. Time without observations is its own interval, never counted as up or down.
 - **Archive gap**, **EVSE absent**: the two causes of time without observations. The snapshot is missing or broken, or the snapshot exists and the charge point is not in it.
 - **Final day**: a Silver day that nothing still to be loaded can change: it and its two neighbours are loaded in full and validated.
-- **Gold**: planned uptime marts in Postgres, built from Silver. Not implemented yet.
+- **Gold**: two Postgres tables built from Silver, `gold.daily_evse_uptime` (one row per charge point and day) and `gold.dim_charge_points` (the latest charge points), and the views over them. The only layer readers reach, through the role `agent_ro`.
+- **Uptime**: the time a charge point reports a working status, divided by the time it reports a working or a broken one (`OUTOFORDER`, `INOPERATIVE`, `BLOCKED`). It is what the operator reports, not a test of the charger, and always comes with coverage.
+- **Coverage**: the share of the day for which a charge point reports a working or a broken status.

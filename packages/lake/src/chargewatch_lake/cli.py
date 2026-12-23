@@ -1,4 +1,4 @@
-"""Command-line interface for ChargeWatch Bronze, M3 Contracts, and Silver batch processing."""
+"""Command-line interface for ChargeWatch Bronze, M3 Contracts, Silver and Gold processing."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import duckdb
+
 from chargewatch_lake.bronze import (
     GCSRawStore,
     LocalRawStore,
@@ -16,8 +18,19 @@ from chargewatch_lake.bronze import (
     bronze_status,
     load_day,
 )
-from chargewatch_lake.catalog import connect_ducklake, init_lake_schemas
+from chargewatch_lake.catalog import (
+    attach_gold,
+    connect_ducklake,
+    init_lake_schemas,
+    scrub_secret_values,
+)
 from chargewatch_lake.contracts import ContractViolationError
+from chargewatch_lake.gold import (
+    GoldCheckError,
+    GoldPrerequisiteError,
+    build_gold,
+    init_gold_schema,
+)
 from chargewatch_lake.settings import LakeSettings
 from chargewatch_lake.silver import SilverPrerequisiteError, build_silver_day, stale_neighbours
 from chargewatch_lake.validate import validate_day
@@ -41,7 +54,7 @@ def _parse_day(value: str) -> date:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="chargewatch-lake",
-        description="ChargeWatch Bronze, M3 Contracts, and Silver DuckLake batch runner",
+        description="ChargeWatch Bronze, M3 Contracts, Silver and Gold batch runner",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -92,6 +105,17 @@ def _build_parser() -> argparse.ArgumentParser:
         required=True,
         type=_parse_day,
         help="UTC date to build (YYYY-MM-DD, 'yesterday', or 'today')",
+    )
+
+    gold_parser = sub.add_parser(
+        "gold",
+        help="Write one built Silver day, and its neighbours, to the Gold tables in Postgres",
+    )
+    gold_parser.add_argument(
+        "--day",
+        required=True,
+        type=_parse_day,
+        help="UTC date to write (YYYY-MM-DD, 'yesterday', or 'today')",
     )
 
     status_parser = sub.add_parser("status", help="Show recent Bronze load status")
@@ -187,6 +211,30 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(json.dumps({"event": "silver_rebuild", **rebuilt.to_dict()}))
             return exit_code
 
+        if args.command == "gold":
+            init_lake_schemas(con)
+            attach_gold(con, catalog_target)
+            init_gold_schema(con)
+            try:
+                gold_results = build_gold(con, args.day)
+            except (GoldPrerequisiteError, GoldCheckError) as exc:
+                failure = "prerequisite" if isinstance(exc, GoldPrerequisiteError) else "check"
+                print(
+                    json.dumps(
+                        {
+                            "event": "gold_build",
+                            "day": args.day.isoformat(),
+                            "status": f"failed_{failure}",
+                            "error": str(exc),
+                        }
+                    ),
+                    file=sys.stderr,
+                )
+                return 1
+            for gold_result in gold_results:
+                print(json.dumps({"event": "gold_build", **gold_result.to_dict()}))
+            return 0
+
         if args.command == "status":
             init_lake_schemas(con)
             summary = bronze_status(con, days=args.days)
@@ -195,6 +243,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         parser.error(f"unknown command: {args.command}")
         return 2
+    except duckdb.Error as exc:
+        # When a Postgres connection fails, DuckDB puts the whole connection string in the error.
+        raise RuntimeError(
+            f"{type(exc).__name__}: {scrub_secret_values(str(exc), catalog_target)}"
+        ) from None
     finally:
         con.close()
 

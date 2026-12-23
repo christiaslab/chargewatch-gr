@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 import ast
+import re
+import traceback
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from chargewatch_lake.catalog import (
     CatalogConfigError,
     _register_gcs_filesystem,
+    attach_gold,
     connect_ducklake,
     redact_catalog_uri,
     validate_postgres_catalog_url,
 )
+from chargewatch_lake.cli import main as cli_main
 from chargewatch_lake.settings import LakeSettings
 
 LAKE_SRC = Path(__file__).resolve().parents[1] / "src" / "chargewatch_lake"
@@ -99,6 +104,60 @@ def test_connect_ducklake_failure_never_leaks_password(monkeypatch):
         connect_ducklake(url, "/tmp/lake")
     assert FAKE_CREDS not in str(exc_info.value)
     assert "***@" in str(exc_info.value)
+
+
+def test_attach_gold_checks_the_url_and_never_leaks_the_password():
+    class FakeCon:
+        def execute(self, sql: str):
+            if sql.startswith("ATTACH "):
+                raise RuntimeError(f"driver error echoing {sql} and raw {FAKE_CREDS}")
+
+    host = f"{PG_SCHEME}owner:{FAKE_CREDS}@ep-example.aws.neon.tech/neondb"
+    with pytest.raises(RuntimeError, match="Failed to attach the Gold database") as exc_info:
+        attach_gold(FakeCon(), f"{host}?sslmode=require")  # type: ignore[arg-type]
+    assert FAKE_CREDS not in str(exc_info.value)
+    with pytest.raises(CatalogConfigError, match="sslmode=require") as exc_info:
+        attach_gold(FakeCon(), host)  # type: ignore[arg-type]
+    assert FAKE_CREDS not in str(exc_info.value)
+
+
+@pytest.mark.parametrize("command", ["load", "validate", "silver", "gold"])
+def test_cli_never_prints_the_password_of_a_lost_connection(monkeypatch, command):
+    url = f"{PG_SCHEME}owner:{FAKE_CREDS}@ep-example.aws.neon.tech/neondb?sslmode=require"
+
+    class LostCon:
+        def execute(self, *_args: object):
+            raise duckdb.IOException(f'Unable to connect to Postgres at "{url}": refused')
+
+        def close(self) -> None:
+            return None
+
+    monkeypatch.delenv("CHARGEWATCH_LOCAL_CATALOG_PATH", raising=False)
+    monkeypatch.setenv("CHARGEWATCH_NEON_CATALOG_URL", url)
+    monkeypatch.setattr("chargewatch_lake.cli.connect_ducklake", lambda *_args: LostCon())
+    with pytest.raises(RuntimeError, match="Unable to connect to Postgres") as exc_info:
+        cli_main([command, "--day", "2026-12-17"])
+    shown = "".join(traceback.format_exception(exc_info.value))
+    assert FAKE_CREDS not in shown
+
+
+def test_agent_ro_only_reads_gold_and_has_no_login():
+    script = (LAKE_SRC / "sql" / "agent_ro.sql").read_text(encoding="utf-8")
+    code = "\n".join(line for line in script.splitlines() if not line.strip().startswith("--"))
+    assert re.findall(r"(?:ALTER DEFAULT .+)?\b(?:GRANT|REVOKE) [^;']+", code) == [
+        "REVOKE ALL ON SCHEMA public FROM PUBLIC, agent_ro",
+        "REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, agent_ro",
+        "REVOKE ALL ON DATABASE %I FROM agent_ro",
+        "REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC",
+        "GRANT CONNECT ON DATABASE %I TO agent_ro",
+        "REVOKE ALL ON SCHEMA gold FROM agent_ro",
+        "REVOKE ALL ON ALL TABLES IN SCHEMA gold FROM agent_ro",
+        "GRANT USAGE ON SCHEMA gold TO agent_ro",
+        "GRANT SELECT ON ALL TABLES IN SCHEMA gold TO agent_ro",
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA gold GRANT SELECT ON TABLES TO agent_ro",
+    ]
+    assert re.findall(r"(?:CREATE|ALTER) ROLE .*", code) == ["CREATE ROLE agent_ro NOLOGIN;"]
+    assert "PASSWORD" not in code.upper()
 
 
 def test_register_gcs_filesystem_uses_readahead_cache(monkeypatch):
