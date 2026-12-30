@@ -15,6 +15,8 @@ locals {
     "secretmanager.googleapis.com",
     "storage.googleapis.com",
   ])
+
+  lake_raw_bucket = trimspace(var.lake_source_raw_bucket) != "" ? trimspace(var.lake_source_raw_bucket) : google_storage_bucket.raw.name
 }
 
 resource "google_project_service" "apis" {
@@ -79,6 +81,11 @@ resource "google_storage_bucket" "lake" {
       condition     = var.raw_bucket_name != var.lake_bucket_name
       error_message = "raw_bucket_name and lake_bucket_name must be distinct so lake writes never mask the dead-man watcher or weaken raw immutability."
     }
+
+    precondition {
+      condition     = local.lake_raw_bucket != var.lake_bucket_name
+      error_message = "lake_source_raw_bucket must differ from lake_bucket_name so lake writes never collide with raw storage."
+    }
   }
 
   depends_on = [google_project_service.apis]
@@ -139,6 +146,22 @@ resource "google_secret_manager_secret_iam_member" "lake_neon_secret_accessor" {
   member    = "serviceAccount:${google_service_account.lake_batch.email}"
 }
 
+resource "google_secret_manager_secret" "neon_gold_url" {
+  secret_id = var.neon_gold_secret_id
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_secret_manager_secret_iam_member" "lake_neon_gold_secret_accessor" {
+  secret_id = google_secret_manager_secret.neon_gold_url.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.lake_batch.email}"
+}
+
 resource "google_artifact_registry_repository" "lake" {
   repository_id = var.lake_artifact_repo
   location      = var.region
@@ -167,7 +190,7 @@ resource "google_artifact_registry_repository" "lake" {
   depends_on = [google_project_service.apis]
 }
 
-resource "google_cloud_run_v2_job" "bronze_loader" {
+resource "google_cloud_run_v2_job" "lake_daily" {
   count = trimspace(var.lake_image) != "" ? 1 : 0
 
   name                = var.lake_job_name
@@ -184,7 +207,7 @@ resource "google_cloud_run_v2_job" "bronze_loader" {
 
       containers {
         image = trimspace(var.lake_image)
-        args  = ["load", "--day", "yesterday"]
+        args  = ["daily", "--days", tostring(var.lake_daily_window_days)]
 
         resources {
           limits = {
@@ -195,7 +218,7 @@ resource "google_cloud_run_v2_job" "bronze_loader" {
 
         env {
           name  = "CHARGEWATCH_RAW_BUCKET"
-          value = google_storage_bucket.raw.name
+          value = local.lake_raw_bucket
         }
 
         env {
@@ -212,6 +235,11 @@ resource "google_cloud_run_v2_job" "bronze_loader" {
           name  = "CHARGEWATCH_NEON_SECRET_RESOURCE"
           value = "${google_secret_manager_secret.neon_catalog_url.id}/versions/latest"
         }
+
+        env {
+          name  = "CHARGEWATCH_GOLD_SECRET_RESOURCE"
+          value = "${google_secret_manager_secret.neon_gold_url.id}/versions/latest"
+        }
       }
     }
   }
@@ -221,6 +249,16 @@ resource "google_cloud_run_v2_job" "bronze_loader" {
       condition     = !(var.lake_job_cpu == "4" && var.lake_job_memory == "1Gi")
       error_message = "Cloud Run Jobs require at least 2Gi of memory when lake_job_cpu is 4."
     }
+
+    precondition {
+      condition     = !(var.lake_job_cpu == "1" && var.lake_job_memory == "8Gi")
+      error_message = "Cloud Run Jobs require at least 2 vCPU when lake_job_memory is 8Gi."
+    }
+
+    precondition {
+      condition     = local.lake_raw_bucket != google_storage_bucket.lake.name
+      error_message = "lake_source_raw_bucket must differ from lake_bucket_name so lake writes never collide with raw storage."
+    }
   }
 
   depends_on = [
@@ -228,25 +266,26 @@ resource "google_cloud_run_v2_job" "bronze_loader" {
     google_storage_bucket_iam_member.lake_raw_viewer,
     google_storage_bucket_iam_member.lake_bucket_admin,
     google_secret_manager_secret_iam_member.lake_neon_secret_accessor,
+    google_secret_manager_secret_iam_member.lake_neon_gold_secret_accessor,
   ]
 }
 
-resource "google_cloud_run_v2_job_iam_member" "scheduler_bronze_invoker" {
+resource "google_cloud_run_v2_job_iam_member" "scheduler_lake_invoker" {
   count = trimspace(var.lake_image) != "" ? 1 : 0
 
   project  = var.project_id
-  location = google_cloud_run_v2_job.bronze_loader[0].location
-  name     = google_cloud_run_v2_job.bronze_loader[0].name
+  location = google_cloud_run_v2_job.lake_daily[0].location
+  name     = google_cloud_run_v2_job.lake_daily[0].name
   role     = "roles/run.invoker"
   member   = "serviceAccount:${google_service_account.scheduler.email}"
 }
 
-resource "google_cloud_scheduler_job" "bronze_daily" {
+resource "google_cloud_scheduler_job" "lake_daily" {
   count = trimspace(var.lake_image) != "" ? 1 : 0
 
-  name             = "chargewatch-bronze-daily"
+  name             = "chargewatch-lake-daily"
   region           = var.region
-  description      = "Triggers the dev Bronze DuckLake Cloud Run Job daily for yesterday UTC."
+  description      = "Triggers the dev ChargeWatch daily lake Cloud Run Job (Bronze, Contracts, Silver, Gold) in UTC."
   schedule         = var.lake_schedule
   time_zone        = "Etc/UTC"
   paused           = var.lake_schedule_paused
@@ -260,7 +299,7 @@ resource "google_cloud_scheduler_job" "bronze_daily" {
 
   http_target {
     http_method = "POST"
-    uri         = "https://${var.region}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${var.project_id}/jobs/${google_cloud_run_v2_job.bronze_loader[0].name}:run"
+    uri         = "https://${var.region}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${var.project_id}/jobs/${google_cloud_run_v2_job.lake_daily[0].name}:run"
 
     oauth_token {
       service_account_email = google_service_account.scheduler.email
@@ -270,7 +309,7 @@ resource "google_cloud_scheduler_job" "bronze_daily" {
 
   depends_on = [
     google_project_service.apis,
-    google_cloud_run_v2_job_iam_member.scheduler_bronze_invoker,
+    google_cloud_run_v2_job_iam_member.scheduler_lake_invoker,
   ]
 }
 
@@ -315,4 +354,34 @@ resource "google_monitoring_alert_policy" "dead_man" {
   }
 
   depends_on = [google_project_service.apis]
+}
+
+resource "google_monitoring_alert_policy" "lake_daily_success_absent" {
+  count = trimspace(var.alert_email) != "" && trimspace(var.lake_image) != "" ? 1 : 0
+
+  display_name          = "chargewatch-dev-lake-daily-success-absent"
+  combiner              = "OR"
+  enabled               = !var.lake_schedule_paused
+  notification_channels = [google_monitoring_notification_channel.email[0].name]
+
+  conditions {
+    display_name = "No succeeded daily lake Cloud Run Job execution in ${var.lake_alert_absence_hours}h"
+
+    condition_prometheus_query_language {
+      query                     = "absent_over_time(run_googleapis_com:job_completed_execution_count{monitored_resource=\"cloud_run_job\", job_name=\"${google_cloud_run_v2_job.lake_daily[0].name}\", location=\"${var.region}\", result=\"succeeded\"}[${var.lake_alert_absence_hours}h])"
+      duration                  = "0s"
+      evaluation_interval       = "300s"
+      disable_metric_validation = true
+    }
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "Fires when the dev daily lake Cloud Run Job has no succeeded execution within ${var.lake_alert_absence_hours} hours, catching both failed runs and a silent scheduler. Inspect Cloud Run Job execution logs and Cloud Scheduler history for ${google_cloud_run_v2_job.lake_daily[0].name}."
+  }
+
+  depends_on = [
+    google_project_service.apis,
+    google_cloud_run_v2_job.lake_daily,
+  ]
 }

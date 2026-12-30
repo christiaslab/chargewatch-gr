@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "task_id": "infra-001-daily-lake-job",
+  "goal": "Implement docs/specs/daily-infra.md: upgrade the dev Cloud Run Job to chargewatch-lake daily (4Gi, 3600s, 10-day window), add the Gold Secret Manager container and least-privilege IAM, support an optional read-only source raw bucket, add a 26h PromQL absence-of-success alert gated on the schedule, and tighten infra guards.",
+  "owned_paths": [
+    "tasks/infra-001-daily-lake-job.json",
+    "tasks/daily-001-repair-and-sync.json",
+    "docs/specs/daily-infra.md",
+    "Dockerfile.lake",
+    "infra/dev/main.tf",
+    "infra/dev/variables.tf",
+    "infra/dev/outputs.tf",
+    "infra/dev/terraform.tfvars.example",
+    "tests/test_infra_guard.py"
+  ],
+  "out_of_scope": [
+    "src/chargewatch/logger/, Dockerfile, and any production GCP script or resource",
+    "packages/lake/ application code and SQL schemas",
+    "dashboard/, README.md, CHANGELOG.md, and kit-owned files",
+    "running tofu apply, gcloud IAM changes, or the archive backfill"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/infra-001-daily-lake-job.json",
+    "tofu fmt -check -recursive infra/dev",
+    "tofu init -backend=false && tofu validate (offline in temp copy of infra/dev)",
+    "uv run --frozen --no-sync ruff check",
+    "uv run --frozen --no-sync ruff format --check",
+    "uv run --frozen --no-sync pytest",
+    "uv run --frozen --project dashboard pytest dashboard/tests",
+    "python3 tools/pr_secret_scan.py --all",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "Pull request opened by scripts/push_increment.py after deterministic checks pass and cold security and conform review findings are closed. Owner applies production read-only IAM, tofu import, image push, tofu apply, and backfill by hand. Not merged.",
+  "note": "Removes completed tasks/daily-001-repair-and-sync.json (archived privately). Infra stays strictly scoped to the dev GCP project: cross-project read-only objectViewer on the production raw bucket is a one-time manual owner step, never declared in infra/dev/."
+}
