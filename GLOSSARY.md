@@ -14,7 +14,7 @@ Domain terms for chargewatch-gr. Code, docs and reviews use these names.
 - **Charge point**: one EVSE at one location; one row at the grain. _Avoid_: charger, EVSE alone (note: Bronze table names `bronze.dynamic_evse_snapshots` and `bronze.static_evse_snapshots` preserve the OCPI field name `evse` in SQL).
 - **Connector**: one plug of a charge point; carries tariff presence and `power_type`.
 - **Operator**: the location's `party_id`. _Avoid_: CPO, network, brand.
-- **Stale**: a charge point whose `last_updated` is more than the threshold (24 hours) older than the snapshot's fetch time. A data quality signal, not uptime.
+- **Stale**: a charge point whose `last_updated` is more than the threshold (24 hours) older than the snapshot's fetch time. A data quality signal, not reported uptime.
 - **Unknown**: a charge point whose `last_updated` is missing or unreadable; counted, left out of the share.
 - **Slot**: the UTC ten-minute boundary a logger run belongs to; it names the raw object.
 - **Raw archive**: `gs://chargewatch-raw-gr/raw/`, the files exactly as served, never changed.
@@ -28,5 +28,5 @@ Domain terms for chargewatch-gr. Code, docs and reviews use these names.
 - **Archive gap**, **EVSE absent**: the two causes of time without observations. The snapshot is missing or broken, or the snapshot exists and the charge point is not in it.
 - **Final day**: a Silver day that nothing still to be loaded can change: it and its two neighbours are loaded in full and validated.
 - **Gold**: three Postgres tables built from Silver, `gold.daily_evse_uptime` (one row per charge point and day), `gold.dim_charge_points` (the latest charge points) and `gold.days` (the days it holds), and the views over them. The only layer readers reach, through the role `agent_ro`.
-- **Uptime**: the time a charge point reports a working status, divided by the time it reports a working or a broken one (`OUTOFORDER`, `INOPERATIVE`, `BLOCKED`). It is what the operator reports, not a test of the charger, and always comes with coverage.
+- **Reported uptime**: the time a charge point reports a working status, divided by the time it reports a working or a broken one (`OUTOFORDER`, `INOPERATIVE`, `BLOCKED`). It is what the operator reports, not a test of the charger, and always comes with coverage and the stale share beside it. _Avoid_: bare "uptime" in public texts.
 - **Coverage**: the share of the day for which a charge point reports a working or a broken status.
