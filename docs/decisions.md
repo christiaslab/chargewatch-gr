@@ -96,6 +96,9 @@ one environment.
 *Reverses if:* a second environment (staging) is needed. That is the trigger — at which
 point it solves a real problem and makes a better story.
 
+*Note, 2026-12-30:* the isolated dev GCP project (`infra/dev/`) already uses OpenTofu
+(provisioned 2026-12-13); production stays on shell scripts until a later change.
+
 ---
 
 *#13-15 added 2026-09-21 (roadmap revision). They change the order of work and the shape

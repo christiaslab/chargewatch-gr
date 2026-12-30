@@ -48,3 +48,17 @@ def test_no_em_or_en_dash(name):
     text = (ROOT / name).read_text(encoding="utf-8")
     lines = [i for i, line in enumerate(text.splitlines(), 1) if DASHES.search(line)]
     assert not lines, f"{name}: em or en dash on lines {lines}; use a colon, comma or full stop"
+
+
+def test_public_docs_say_reported_uptime():
+    glossary = (ROOT / "GLOSSARY.md").read_text(encoding="utf-8")
+    entry = re.search(r"^- \*\*Reported uptime\*\*:.*$", glossary, re.MULTILINE)
+    assert entry is not None
+    assert "- **Uptime**:" not in glossary
+    assert "coverage" in entry.group(0).lower()
+    assert "stale share" in entry.group(0).lower()
+
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    bare = re.findall(r"(?<!\breported[\s-])\buptime\b", readme, re.IGNORECASE)
+    assert not bare, f"README.md uses bare uptime without 'reported': {bare}"
+    assert "coverage" in readme.lower() and "stale share" in readme.lower()

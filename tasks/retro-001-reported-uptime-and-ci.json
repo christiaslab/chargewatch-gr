@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "task_id": "retro-001-reported-uptime-and-ci",
+  "goal": "Align public texts (README.md, GLOSSARY.md) on 'reported uptime' paired with coverage and stale share with a mechanical guard, add a dated note on decision #12 for dev OpenTofu, deduplicate security.yml against ci.yml, and remove the completed infra-001 brief.",
+  "owned_paths": [
+    "tasks/retro-001-reported-uptime-and-ci.json",
+    "tasks/infra-001-daily-lake-job.json",
+    "README.md",
+    "GLOSSARY.md",
+    "docs/decisions.md",
+    ".github/workflows/security.yml",
+    "tests/test_agent_text.py",
+    "tests/test_scheduled_audit.py"
+  ],
+  "out_of_scope": [
+    "src/chargewatch/logger/, packages/lake/, dashboard/, infra/",
+    "kit-owned files under scripts/, policies/, contracts/, adapters/",
+    "CHANGELOG.md (no new deployed runtime behaviour in this increment)"
+  ],
+  "done_means": [
+    "python3 scripts/task_contract.py tasks/retro-001-reported-uptime-and-ci.json",
+    "uv run --frozen --no-sync ruff check",
+    "uv run --frozen --no-sync ruff format --check",
+    "uv run --frozen --no-sync pytest",
+    "uv run --frozen --project dashboard pytest dashboard/tests",
+    "python3 tools/pr_secret_scan.py --all",
+    "python3 scripts/verify_kit.py"
+  ],
+  "hand_back": "Pull request opened by scripts/push_increment.py after deterministic checks pass and cold conform and security review findings are closed. Not merged.",
+  "note": "Removes completed tasks/infra-001-daily-lake-job.json (archived privately after PR #83). Keeps the exact Security workflow and job names in security.yml so branch protection rules remain unchanged."
+}

@@ -26,20 +26,3 @@ jobs:
       - name: Scan full repository for secrets
         if: github.event_name != 'pull_request'
         run: python3 tools/pr_secret_scan.py --all
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-
-      - name: Install dependencies
-        run: uv sync --frozen --all-packages
-
-      - name: Security and invariant guard suite
-        run: >-
-          uv run --frozen --no-sync pytest
-          tests/test_infra_guard.py
-          tests/test_write_path_guard.py
-          tests/test_guardrails.py
-          tests/test_pr_secret_scan.py
-          tests/test_logger_health.py
-          tests/test_scheduled_audit.py
-          packages/lake/tests/test_catalog_security.py

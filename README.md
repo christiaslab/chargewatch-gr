@@ -30,10 +30,11 @@ tables: [`docs/data-notes.md`](docs/data-notes.md).
 | One operator gives **226 of its 235** charge points the same timestamp | `last_updated` cannot detect changes; comparing snapshots can |
 | **256** charger ids appear at two locations, and **69** of them disagree on status | A charger is identified by location and id together |
 | Tariff coverage is about **96-100%** for eight operators and about **0%** for six, including the largest | A national price comparison covers only part of the market |
-| DC share runs from **0% to 70%** of connectors by operator | Uptime comparisons must account for the AC/DC mix |
+| DC share runs from **0% to 70%** of connectors by operator | Reported-uptime comparisons must account for the AC/DC mix |
 
-These are data-quality findings. No uptime figures are published yet: the Gold layer below
-holds five days of data in dev, and its daily run is not scheduled yet.
+These are data-quality findings. No reported-uptime figures are published yet (every published
+figure will carry coverage and stale share beside it): the Gold layer below holds five days of
+data in dev, and its daily run is not scheduled yet.
 
 ## Architecture
 
@@ -53,7 +54,7 @@ flowchart TB
         bronze["Bronze<br/>typed Parquet"]
         contracts["Contracts<br/>checks + quarantine"]
         silver["Silver<br/>status intervals"]
-        gold["Gold<br/>daily uptime"]
+        gold["Gold<br/>reported uptime"]
         bronze --> contracts --> silver --> gold
     end
     subgraph planned["Planned"]
@@ -75,7 +76,7 @@ flowchart TB
 | Bronze | Loads one day of raw files into typed Parquet in DuckLake | Verified in dev |
 | Contracts | Validates the day and quarantines records that do not match | Verified in dev |
 | Silver | Turns snapshots into status intervals, with city, region and AC/DC class per charge point | Verified in dev, on five days of data |
-| Gold | Daily uptime and coverage per charge point in Postgres, with views by operator, region and city | Verified in dev, on the same five days |
+| Gold | Daily reported uptime, coverage and stale share per charge point in Postgres, with views by operator, region and city | Verified in dev, on the same five days |
 | Questions | Ask in plain language and get an answer from defined metrics, through a read-only query agent and an MCP server | Planned |
 
 The dev layers run on demand in a separate Google Cloud project; no schedule is active yet. On

@@ -15,6 +15,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS_DIR = ROOT / ".github" / "workflows"
+CI_WORKFLOW = WORKFLOWS_DIR / "ci.yml"
 SCHEDULED_WORKFLOW = WORKFLOWS_DIR / "scheduled-audit.yml"
 SECURITY_WORKFLOW = WORKFLOWS_DIR / "security.yml"
 
@@ -208,11 +209,24 @@ def test_scheduled_audit_workflow_invariants():
     assert "--export-only" in jobs["audit"]
 
 
-def test_security_workflow_avoids_duplicate_schedule_and_runs_audit_tests():
-    text = SECURITY_WORKFLOW.read_text(encoding="utf-8")
-    assert "schedule:" not in text
-    assert "pull_request:" in text
-    assert "tests/test_scheduled_audit.py" in text
+def test_security_workflow_avoids_duplicate_schedule_and_ci_runs_guard_suite():
+    sec_text = "\n".join(
+        _strip_yaml_comment(line)
+        for line in SECURITY_WORKFLOW.read_text(encoding="utf-8").splitlines()
+    )
+    assert "schedule:" not in sec_text
+    assert "pull_request:" in sec_text
+    sec_runs = "\n".join(_run_blocks(sec_text))
+    assert "tools/pr_secret_scan.py" in sec_runs
+    assert "pytest" not in sec_runs
+
+    ci_text = "\n".join(
+        _strip_yaml_comment(line) for line in CI_WORKFLOW.read_text(encoding="utf-8").splitlines()
+    )
+    assert "pull_request:" in ci_text
+    assert not re.search(r"^\s+paths(?:-ignore)?:", ci_text, re.MULTILINE)
+    ci_runs = "\n".join(_run_blocks(ci_text))
+    assert "pytest tests packages/lake/tests" in ci_runs
 
 
 def test_normalize_step_outcome_is_fail_closed():
