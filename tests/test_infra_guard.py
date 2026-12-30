@@ -77,22 +77,40 @@ def _dev_hcl():
     return "\n\n".join(chunks)
 
 
-def _extract_block(text, header_pattern):
-    cleaned = _strip_hcl_comments(text)
-    match = re.search(header_pattern, cleaned)
-    assert match is not None, f"Missing HCL block matching {header_pattern}"
-    block_start = match.start()
-    brace_start = match.end() - 1
+def _find_matching_brace(text, brace_start):
     depth = 0
-    for idx in range(brace_start, len(cleaned)):
-        char = cleaned[idx]
-        if char == "{":
+    idx = brace_start
+    length = len(text)
+    in_string = False
+    while idx < length:
+        char = text[idx]
+        if in_string:
+            if char == "\\" and idx + 1 < length:
+                idx += 2
+                continue
+            if char == '"':
+                in_string = False
+            idx += 1
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "{":
             depth += 1
         elif char == "}":
             depth -= 1
             if depth == 0:
-                block_end = idx + 1
-                return cleaned[block_start:block_end]
+                return idx + 1
+        idx += 1
+    return None
+
+
+def _extract_block(text, header_pattern):
+    cleaned = _strip_hcl_comments(text)
+    match = re.search(header_pattern, cleaned)
+    assert match is not None, f"Missing HCL block matching {header_pattern}"
+    block_end = _find_matching_brace(cleaned, match.end() - 1)
+    if block_end is not None:
+        return cleaned[match.start() : block_end]
     raise AssertionError(f"Unclosed HCL block matching {header_pattern}")
 
 
@@ -100,19 +118,9 @@ def _extract_all_blocks(text, header_pattern):
     cleaned = _strip_hcl_comments(text)
     blocks = []
     for match in re.finditer(header_pattern, cleaned):
-        block_start = match.start()
-        brace_start = match.end() - 1
-        depth = 0
-        for idx in range(brace_start, len(cleaned)):
-            char = cleaned[idx]
-            if char == "{":
-                depth += 1
-            elif char == "}":
-                depth -= 1
-                if depth == 0:
-                    block_end = idx + 1
-                    blocks.append(cleaned[block_start:block_end])
-                    break
+        block_end = _find_matching_brace(cleaned, match.end() - 1)
+        if block_end is not None:
+            blocks.append(cleaned[match.start() : block_end])
     return blocks
 
 
@@ -129,6 +137,9 @@ def test_dev_infra_uses_gcs_remote_backend():
 
     locals_block = _extract_block(dev_hcl, r"\blocals\s*\{")
     assert '"iam.googleapis.com"' in locals_block
+    assert "lake_raw_bucket" in locals_block
+    assert "var.lake_source_raw_bucket" in locals_block
+    assert "google_storage_bucket.raw.name" in locals_block
 
 
 def test_raw_and_lake_are_distinct_hardened_buckets():
@@ -143,8 +154,9 @@ def test_raw_and_lake_are_distinct_hardened_buckets():
         buckets[name] = block
 
     lifecycle_block = _extract_block(buckets["lake"], r"\blifecycle\s*\{")
-    precondition_block = _extract_block(lifecycle_block, r"\bprecondition\s*\{")
-    assert "var.raw_bucket_name != var.lake_bucket_name" in precondition_block
+    preconditions = _extract_all_blocks(lifecycle_block, r"\bprecondition\s*\{")
+    assert any("var.raw_bucket_name != var.lake_bucket_name" in p for p in preconditions)
+    assert any("local.lake_raw_bucket != var.lake_bucket_name" in p for p in preconditions)
 
     alert_pattern = r'resource\s+"google_monitoring_alert_policy"\s+"dead_man"\s*\{'
     alert_block = _extract_block(dev_hcl, alert_pattern)
@@ -166,6 +178,11 @@ def test_least_privilege_iam_has_no_project_wide_bindings():
     bucket_iam_blocks = _extract_all_blocks(dev_hcl, bucket_iam_pattern)
     assert len(bucket_iam_blocks) == 3
 
+    for block in bucket_iam_blocks:
+        assert "var.lake_source_raw_bucket" not in block
+        assert "local.lake_raw_bucket" not in block
+        assert "chargewatch-raw-gr" not in block
+
     logger_blocks = [b for b in bucket_iam_blocks if "google_service_account.logger_run" in b]
     assert len(logger_blocks) == 1
     assert "google_storage_bucket.raw.name" in logger_blocks[0]
@@ -186,14 +203,19 @@ def test_least_privilege_iam_has_no_project_wide_bindings():
 
     secret_iam_pattern = r'resource\s+"google_secret_manager_secret_iam_member"\s+"[^"]+"\s*\{'
     secret_iam_blocks = _extract_all_blocks(dev_hcl, secret_iam_pattern)
-    assert len(secret_iam_blocks) == 1
-    secret_iam = secret_iam_blocks[0]
-    assert "google_service_account.lake_batch" in secret_iam
-    assert "google_secret_manager_secret.neon_catalog_url" in secret_iam
-    assert '"roles/secretmanager.secretAccessor"' in secret_iam
-    assert "logger_run" not in secret_iam
-    assert "scheduler" not in secret_iam
-    assert "admin" not in secret_iam.lower()
+    assert len(secret_iam_blocks) == 2
+
+    covered_secrets = set()
+    for secret_iam in secret_iam_blocks:
+        assert "google_service_account.lake_batch" in secret_iam
+        assert '"roles/secretmanager.secretAccessor"' in secret_iam
+        assert "logger_run" not in secret_iam
+        assert "scheduler" not in secret_iam
+        assert "admin" not in secret_iam.lower()
+        for secret_name in ("neon_catalog_url", "neon_gold_url"):
+            if f"google_secret_manager_secret.{secret_name}" in secret_iam:
+                covered_secrets.add(secret_name)
+    assert covered_secrets == {"neon_catalog_url", "neon_gold_url"}
 
 
 def test_no_secret_values_in_infra():
@@ -220,7 +242,7 @@ def test_no_em_or_en_dash_in_infra():
         assert "\u2014" not in content, f"Em dash found in {path}"
 
 
-def test_dev_bronze_cloud_run_job_and_scheduler_are_least_privilege():
+def test_dev_daily_lake_cloud_run_job_scheduler_and_alert_are_least_privilege():
     dev_hcl = _dev_hcl()
 
     repo_block = _extract_block(
@@ -228,42 +250,89 @@ def test_dev_bronze_cloud_run_job_and_scheduler_are_least_privilege():
     )
     assert re.search(r'format\s*=\s*"DOCKER"', repo_block)
 
-    job_block = _extract_block(
-        dev_hcl, r'resource\s+"google_cloud_run_v2_job"\s+"bronze_loader"\s*\{'
-    )
+    job_block = _extract_block(dev_hcl, r'resource\s+"google_cloud_run_v2_job"\s+"lake_daily"\s*\{')
     assert "google_service_account.lake_batch.email" in job_block
     assert "logger_run" not in job_block
     assert "scheduler" not in job_block
+    assert "var.lake_job_timeout_seconds" in job_block
+    assert "var.lake_job_cpu" in job_block
+    assert "var.lake_job_memory" in job_block
     assert '"CHARGEWATCH_RAW_BUCKET"' in job_block
+    assert "local.lake_raw_bucket" in job_block
     assert '"CHARGEWATCH_LAKE_DATA_PATH"' in job_block
     assert '"CHARGEWATCH_NEON_SECRET_RESOURCE"' in job_block
+    assert '"CHARGEWATCH_GOLD_SECRET_RESOURCE"' in job_block
     assert "CHARGEWATCH_NEON_CATALOG_URL" not in job_block
+    assert "CHARGEWATCH_GOLD_URL" not in job_block
     assert "google_secret_manager_secret.neon_catalog_url.id" in job_block
-    assert "google_storage_bucket.raw.name" in job_block
+    assert "google_secret_manager_secret.neon_gold_url.id" in job_block
     assert "google_storage_bucket.lake.name" in job_block
-    assert '"--day"' in job_block
-    assert '"yesterday"' in job_block
+    assert '"daily"' in job_block
+    assert '"--days"' in job_block
+    assert "var.lake_daily_window_days" in job_block
+    assert 'var.lake_job_cpu == "4" && var.lake_job_memory == "1Gi"' in job_block
+    assert 'var.lake_job_cpu == "1" && var.lake_job_memory == "8Gi"' in job_block
+    assert "local.lake_raw_bucket != google_storage_bucket.lake.name" in job_block
 
     job_iam_blocks = _extract_all_blocks(
         dev_hcl, r'resource\s+"google_cloud_run_v2_job_iam_member"\s+"[^"]+"\s*\{'
     )
     assert len(job_iam_blocks) == 1
     job_iam = job_iam_blocks[0]
-    assert "google_cloud_run_v2_job.bronze_loader" in job_iam
+    assert "google_cloud_run_v2_job.lake_daily" in job_iam
     assert "google_service_account.scheduler.email" in job_iam
     assert '"roles/run.invoker"' in job_iam
     assert "admin" not in job_iam.lower()
 
     sched_block = _extract_block(
-        dev_hcl, r'resource\s+"google_cloud_scheduler_job"\s+"bronze_daily"\s*\{'
+        dev_hcl, r'resource\s+"google_cloud_scheduler_job"\s+"lake_daily"\s*\{'
     )
+    assert "google_cloud_run_v2_job.lake_daily[0].name" in sched_block
     assert re.search(r'time_zone\s*=\s*"Etc/UTC"', sched_block)
     assert "oauth_token" in sched_block
     assert "google_service_account.scheduler.email" in sched_block
     assert re.search(r"paused\s*=\s*var\.lake_schedule_paused", sched_block)
 
+    alert_block = _extract_block(
+        dev_hcl, r'resource\s+"google_monitoring_alert_policy"\s+"lake_daily_success_absent"\s*\{'
+    )
+    assert "var.alert_email" in alert_block
+    assert "var.lake_image" in alert_block
+    assert re.search(r"enabled\s*=\s*!var\.lake_schedule_paused", alert_block)
+    assert "alert_strategy" not in alert_block
+    assert "condition_prometheus_query_language" in alert_block
+    assert "absent_over_time" in alert_block
+    assert "run_googleapis_com:job_completed_execution_count" in alert_block
+    assert 'monitored_resource=\\"cloud_run_job\\"' in alert_block
+    assert 'job_name=\\"${google_cloud_run_v2_job.lake_daily[0].name}\\"' in alert_block
+    assert 'location=\\"${var.region}\\"' in alert_block
+    assert 'result=\\"succeeded\\"' in alert_block
+    assert re.search(r'duration\s*=\s*"0s"', alert_block)
+    assert re.search(r'evaluation_interval\s*=\s*"300s"', alert_block)
+    assert re.search(r"disable_metric_validation\s*=\s*true", alert_block)
+    assert "google_monitoring_notification_channel.email" in alert_block
+
     vars_hcl = _strip_hcl_comments((DEV_DIR / "variables.tf").read_text(encoding="utf-8"))
-    paused_var = _extract_block(vars_hcl, r'variable\s+"lake_schedule_paused"\s*\{')
-    assert re.search(r"default\s*=\s*true", paused_var)
-    image_var = _extract_block(vars_hcl, r'variable\s+"lake_image"\s*\{')
-    assert re.search(r'default\s*=\s*""', image_var)
+    expected_defaults = {
+        "neon_gold_secret_id": r'default\s*=\s*"chargewatch-dev-neon-gold-url"',
+        "lake_schedule_paused": r"default\s*=\s*true",
+        "lake_image": r'default\s*=\s*""',
+        "lake_source_raw_bucket": r'default\s*=\s*""',
+        "lake_job_name": r'default\s*=\s*"chargewatch-lake-daily"',
+        "lake_job_cpu": r'default\s*=\s*"2"',
+        "lake_job_memory": r'default\s*=\s*"4Gi"',
+        "lake_job_timeout_seconds": r"default\s*=\s*3600",
+        "lake_daily_window_days": r"default\s*=\s*10",
+        "lake_schedule": r'default\s*=\s*"0 1 \* \* \*"',
+        "lake_alert_absence_hours": r"default\s*=\s*26",
+    }
+    for var_name, pattern in expected_defaults.items():
+        var_block = _extract_block(vars_hcl, rf'variable\s+"{var_name}"\s*\{{')
+        assert re.search(pattern, var_block), f"{var_name} default mismatch"
+
+    schedule_var = _extract_block(vars_hcl, r'variable\s+"lake_schedule"\s*\{')
+    assert "validation" in schedule_var
+    assert ">= 20" in schedule_var
+
+    dockerfile_lake = (REPO_ROOT / "Dockerfile.lake").read_text(encoding="utf-8")
+    assert 'CMD ["daily", "--days", "10"]' in dockerfile_lake

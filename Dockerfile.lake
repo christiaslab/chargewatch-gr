@@ -34,4 +34,4 @@ ENV HOME=/home/app \
 RUN python -c "import duckdb; con = duckdb.connect(); con.execute('INSTALL ducklake'); con.execute('INSTALL postgres'); con.execute('LOAD ducklake'); con.execute('LOAD postgres'); con.close()"
 
 ENTRYPOINT ["chargewatch-lake"]
-CMD ["load", "--day", "yesterday"]
+CMD ["daily", "--days", "10"]
